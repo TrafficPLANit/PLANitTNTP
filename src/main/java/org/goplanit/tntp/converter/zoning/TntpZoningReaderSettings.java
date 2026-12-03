@@ -1,78 +1,67 @@
 package org.goplanit.tntp.converter.zoning;
 
-import org.goplanit.converter.ConverterReaderSettings;
-import org.goplanit.network.MacroscopicNetwork;
+import org.goplanit.tntp.converter.TntpReaderSettings;
 import org.goplanit.utils.misc.LoggingUtils;
+import org.goplanit.utils.settings.annotations.CoveredBySettingsKey;
+import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
+import org.goplanit.utils.settings.annotations.SettingsSection;
 
 import java.util.logging.Logger;
 
 /**
- * Settings for the Tntp zoning reader
- * 
- * @author markr
+ * Settings for the TNTP zoning reader: the network file whose header gives the zones, its input source
+ * <p>
+ * For example, the zones of the Chicago Sketch network:
+ * </p>
+ * <pre>
+ * planitTntpReaderSettings: 1
+ * inputSource: ChicagoSketch_net.tntp
+ * </pre>
+ * <p>
+ * It exists to give the zoning reader the one key it has, the network file, which the network reader reads too, so one
+ * file naming it can serve both. Code can set the file by its text through {@link #setNetworkFileLocation(String)}.
+ * </p>
  *
+ * @author markr
  */
-public class TntpZoningReaderSettings implements ConverterReaderSettings {
+@SettingsSection(key = "zoning", level = SettingsKeyLevel.STANDARD, description = "The settings of reading the zoning")
+public class TntpZoningReaderSettings extends TntpReaderSettings {
 
   private static final Logger LOGGER = Logger.getLogger(TntpZoningReaderSettings.class.getCanonicalName());
-  
-  /** the network this zoning relates to */
-  protected MacroscopicNetwork referenceNetwork;  
-    
-  /**
-   * network data file to extract zones from
-   */
-  private String networkFileLocation;
-  
-  /**
-   * Default constructor
-   */
+
+  /** Constructor, without a network file */
   public TntpZoningReaderSettings() {
-    setNetworkFileLocation(null);
-  }  
-      
-  /** Constructor
-   * 
-   * @param networkFileLocation to use
+    super();
+  }
+
+  /**
+   * Constructor
+   *
+   * @param networkFileLocation the network file to read the zones from, a path relative to the working folder or a URL
    */
   public TntpZoningReaderSettings(String networkFileLocation) {
     this();
-    this.setNetworkFileLocation(networkFileLocation);
+    setNetworkFileLocation(networkFileLocation);
   }
 
   /**
-   * {@inheritDoc}
+   * Set the network file to read the zones from
+   *
+   * @param networkFileLocation the network file, a path relative to the working folder or a URL
    */
-  @Override
-  public void reset() { 
-    networkFileLocation = null;
+  @CoveredBySettingsKey("inputSource")
+  public void setNetworkFileLocation(String networkFileLocation) {
+    setInputSource(networkFileLocation);
   }
 
   /**
-   * {@inheritDoc}
+   * Log the header, then the network file
+   *
+   * @param level indentation level to apply
    */
   @Override
   public void logSettings(int level) {
     LOGGER.info(LoggingUtils.settingsHeader("TNTP Zoning Reader Settings"));
-    LOGGER.info(LoggingUtils.settingsValue("Network file location", getNetworkFileLocation(), level));
+    super.logSettings(level);
   }
-
-  /**
-   * Get network file location
-   * @return location
-   */
-  public String getNetworkFileLocation() {
-    return networkFileLocation;
-  }
-
-  /**
-   * Set location
-   * @param networkFileLocation to set
-   */
-  public void setNetworkFileLocation(String networkFileLocation) {
-    this.networkFileLocation = networkFileLocation;
-  }
-  
-  // GETTERS/SETTERS    
-   
 }

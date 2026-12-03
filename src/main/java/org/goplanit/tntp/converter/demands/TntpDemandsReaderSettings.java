@@ -2,191 +2,126 @@ package org.goplanit.tntp.converter.demands;
 
 import java.util.logging.Logger;
 
-import org.goplanit.converter.ConverterReaderSettings;
-import org.goplanit.tntp.enums.TimeUnits;
 import org.goplanit.utils.misc.LoggingUtils;
-import org.goplanit.utils.misc.Pair;
+import org.goplanit.utils.settings.annotations.CoveredBySettingsKey;
+import org.goplanit.utils.unit.DurationWithUnit;
+import org.goplanit.utils.unit.TimeUnit;
+import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
+import org.goplanit.utils.settings.annotations.SettingsSection;
+
 /**
- * Settings for the TNTP demands reader
- * <ul>
- * <li>demand file location: mandatory, no default</li>
- * <li>timePeriodDuration: optional, default 1 hour</li>
- * </ul>
+ * Settings for the TNTP demands reader: every key of {@link TntpDemandsReaderYamlKeyedSettings}, and the methods for
+ * code only, setting the trips file by its text and the time period's start and length by their value and unit apart
+ * <p>
+ * For example, the Chicago Sketch trips for one hour from 8:00, set in code:
+ * </p>
+ * <pre>
+ * var settings = new TntpDemandsReaderSettings("ChicagoSketch_trips.tntp");
+ * settings.setStartTimeSinceMidnight(8, Unit.HOUR);
+ * settings.setTimePeriodDuration(1, Unit.HOUR);
+ * </pre>
+ * <p>
+ * It exists so code can set what a settings file gives in the form code has at hand: a file as text, relative to the
+ * working folder, and a period as a number and a unit. The trips file must be given, the period has a default.
+ * </p>
  *
  * @author markr
- *
  */
-public class TntpDemandsReaderSettings implements ConverterReaderSettings {
+@SettingsSection(key = "demands", level = SettingsKeyLevel.STANDARD,
+    description = "The settings of reading the demands")
+public class TntpDemandsReaderSettings extends TntpDemandsReaderYamlKeyedSettings {
 
   /** logger to use */
   private static final Logger LOGGER = Logger.getLogger(TntpDemandsReaderSettings.class.getCanonicalName());
-
-  /**
-   * demand data file location
-   */
-  private String demandFileLocation;
-
-  /** set the duration of the time period */
-  private Pair<Double, TimeUnits> timePeriodDuration = DEFAULT_TIME_PERIOD_DURATION;
-
-  /** set the start time of the time period */
-  private Pair<Double, TimeUnits>  startTimeSinceMidNight = DEFAULT_START_TIME_PERIOD_8AM;
-
-  /** default time period duration is set to 1 hour */
-  public static Pair<Double, TimeUnits> DEFAULT_TIME_PERIOD_DURATION = Pair.of(1.0, TimeUnits.HOURS);
-
-  /** default start time of time period since midnight is set to 8:00 hours */
-  public static Pair<Double, TimeUnits> DEFAULT_START_TIME_PERIOD_8AM = Pair.of(8.0, TimeUnits.HOURS);
 
   /** Validate settings
    *
    * @return true when valid, false otherwise
    */
   protected boolean validateSettings() {
-    if(getDemandFileLocation()==null) {
+    if(getInputSource()==null) {
       LOGGER.severe("TNTP demand file location is not provided, unable to create demands");
       return false;
     }
-    if(timePeriodDuration==null) {
+    if(getTimePeriodDuration()==null) {
       LOGGER.severe("TNTP time period duration not set, unable to create demands");
       return false;
     }
-    if(startTimeSinceMidNight==null) {
+    if(getStartTimeSinceMidnight()==null) {
       LOGGER.severe("TNTP start time of period not set, unable to create demands");
       return false;
     }
     return true;
   }
 
-  /**
-   * Default constructor
-   */
+  /** Constructor, without a trips file */
   public TntpDemandsReaderSettings() {
-    reset();
+    super();
   }
 
   /**
    * Constructor
    *
-   * @param demandFileLocation to use
+   * @param demandFileLocation the trips file to read, a path relative to the working folder or a URL
    */
   public TntpDemandsReaderSettings(String demandFileLocation) {
-    this.demandFileLocation = demandFileLocation;
+    this();
+    setDemandFileLocation(demandFileLocation);
   }
 
   /**
    * Constructor
    *
-   * @param demandFileLocation to use
-   * @param duration to use
-   * @param durationUnit to use
+   * @param demandFileLocation the trips file to read, a path relative to the working folder or a URL
+   * @param duration of the time period, in the unit
+   * @param durationUnit of the duration
    */
   public TntpDemandsReaderSettings(
-      final String demandFileLocation, final double duration, final TimeUnits durationUnit) {
-    this.demandFileLocation = demandFileLocation;
+      final String demandFileLocation, final double duration, final TimeUnit durationUnit) {
+    this(demandFileLocation);
     setTimePeriodDuration(duration, durationUnit);
   }
 
   /**
-   * Log the current settings
+   * Set the trips file to read
+   *
+   * @param demandFileLocation the trips file, a path relative to the working folder or a URL
+   */
+  @CoveredBySettingsKey("inputSource")
+  public void setDemandFileLocation(String demandFileLocation) {
+    setInputSource(demandFileLocation);
+  }
+
+  /**
+   * Set the length of the time period the demands are for
+   *
+   * @param duration of the time period, in the unit
+   * @param durationUnit of the duration
+   */
+  @CoveredBySettingsKey("timePeriodDuration")
+  public void setTimePeriodDuration(final Number duration, final TimeUnit durationUnit) {
+    setTimePeriodDuration(DurationWithUnit.of(duration.doubleValue(), durationUnit));
+  }
+
+  /**
+   * Set the start of the time period the demands are for, as the time since midnight
+   *
+   * @param startTime the time since midnight, in the unit
+   * @param startTimeUnit of the start time
+   */
+  @CoveredBySettingsKey("startTimeSinceMidnight")
+  public void setStartTimeSinceMidnight(final Number startTime, final TimeUnit startTimeUnit) {
+    setStartTimeSinceMidnight(DurationWithUnit.of(startTime.doubleValue(), startTimeUnit));
+  }
+
+  /**
+   * Log the header, then every key
+   *
+   * @param level indentation level to apply
    */
   @Override
   public void logSettings(int level) {
     LOGGER.info(LoggingUtils.settingsHeader("TNTP Demands Reader Settings"));
-    LOGGER.info(LoggingUtils.settingsValue("Demand file", getDemandFileLocation(), level));
-    LOGGER.info(LoggingUtils.settingsValue(
-        "Start time of period",
-        String.format("%.2f (%s)", getStartTimeSinceMidNight(), getStartTimeSinceMidNightUnit().name()),
-        level));
-    LOGGER.info(LoggingUtils.settingsValue(
-        "Duration of time period",
-        String.format("%.2f (%s)", getTimePeriodDuration(), getTimePeriodDurationUnit().name()),
-        level));
+    super.logSettings(level);
   }
-
-  /**
-   * {@inheritDoc}
-   */
-  @Override
-  public void reset() {
-    demandFileLocation = null;
-    timePeriodDuration = DEFAULT_TIME_PERIOD_DURATION;
-  }
-
-  // GETTERS/SETTERS
-
-  /**
-   * Gets the demand file location.
-   *
-   * @return the demand file location path
-   */
-  public String getDemandFileLocation() {
-    return demandFileLocation;
-  }
-
-  /**
-   * Sets the demand file location.
-   *
-   * @param demandFileLocation the file location to set
-   */
-  public void setDemandFileLocation(String demandFileLocation) {
-    this.demandFileLocation = demandFileLocation;
-  }
-
-  /**
-   * Sets the duration of the time period.
-   *
-   * @param duration the duration value
-   * @param durationUnit the time unit for the duration
-   */
-  public void setTimePeriodDuration(final Number duration, final TimeUnits durationUnit) {
-    this.timePeriodDuration = Pair.of(duration.doubleValue(), durationUnit);
-  }
-
-  /**
-   * Gets the value of the time period duration.
-   *
-   * @return the duration value as a double
-   */
-  public double getTimePeriodDuration() {
-    return this.timePeriodDuration.first();
-  }
-
-  /**
-   * Gets the unit of the time period duration.
-   *
-   * @return the {@link TimeUnits} used for the duration
-   */
-  public TimeUnits getTimePeriodDurationUnit() {
-    return this.timePeriodDuration.second();
-  }
-
-  /**
-   * Sets the start time of the time period since midnight.
-   *
-   * @param startTime the start time value
-   * @param startTimeUnit the time unit for the start time
-   */
-  public void setStartTimeSinceMidnight(final Number startTime, final TimeUnits startTimeUnit) {
-    this.startTimeSinceMidNight = Pair.of(startTime.doubleValue(), startTimeUnit);
-  }
-
-  /**
-   * Gets the start time value since midnight.
-   *
-   * @return the start time value as a double
-   */
-  public double getStartTimeSinceMidNight() {
-    return this.startTimeSinceMidNight.first();
-  }
-
-  /**
-   * Gets the unit for the start time since midnight.
-   *
-   * @return the {@link TimeUnits} used for the start time
-   */
-  public TimeUnits getStartTimeSinceMidNightUnit() {
-    return this.startTimeSinceMidNight.second();
-  }
-
 }

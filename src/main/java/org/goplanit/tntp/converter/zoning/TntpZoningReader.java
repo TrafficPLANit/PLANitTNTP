@@ -1,6 +1,5 @@
 package org.goplanit.tntp.converter.zoning;
 
-import java.io.File;
 import java.util.Scanner;
 import java.util.logging.Logger;
 
@@ -11,6 +10,7 @@ import org.goplanit.network.MacroscopicNetwork;
 import org.goplanit.tntp.TntpHeaderConstants;
 import org.goplanit.utils.exceptions.PlanItRunTimeException;
 import org.goplanit.utils.misc.LoggingUtils;
+import org.goplanit.utils.misc.UrlUtils;
 import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegment;
 import org.goplanit.utils.network.layer.physical.Node;
 import org.goplanit.utils.zoning.connectoid.Connectoid;
@@ -55,7 +55,7 @@ public class TntpZoningReader extends BaseReaderImpl<Zoning> implements ZoningRe
    * @return true when ok, false otherwise
    */
   private boolean validateSettings() {
-    if(settings.getNetworkFileLocation()==null) {
+    if(settings.getInputSource()==null) {
       LOGGER.severe("TNTP network file location is not provided, unable to create zoning");
       return false;
     }
@@ -120,7 +120,9 @@ public class TntpZoningReader extends BaseReaderImpl<Zoning> implements ZoningRe
   /** Read meta data in order to now how many zones are to be expected
    */
   private void readMetaData() {
-    try (Scanner scanner = new Scanner(new File(settings.getNetworkFileLocation()).getCanonicalFile())) {
+    var networkFile = UrlUtils.asLocalPathOrThrow(
+        settings.getInputSource(), "TNTP zones are read from a local network file only, not from %s").toFile();
+    try (Scanner scanner = new Scanner(networkFile.getCanonicalFile())) {
       while (scanner.hasNextLine()) {
         final String line = scanner.nextLine().trim();
         final boolean atEndOfMetadata = line.equals(TntpHeaderConstants.END_OF_METADATA_INDICATOR);

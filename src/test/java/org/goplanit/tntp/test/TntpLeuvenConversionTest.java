@@ -24,7 +24,7 @@ import org.goplanit.tntp.converter.zoning.TntpZoningReaderFactory;
 import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
 import org.goplanit.tntp.enums.SpeedUnits;
-import org.goplanit.tntp.enums.TimeUnits;
+import org.goplanit.utils.unit.Unit;
 import org.goplanit.utils.id.IdGenerator;
 import org.goplanit.utils.id.IdGroupingToken;
 import org.goplanit.utils.locale.CountryNames;
@@ -116,8 +116,8 @@ public class TntpLeuvenConversionTest {
     tntpReader.getSettings().setNetworkFileColumns(networkFileColumns);
     tntpReader.getSettings().setSpeedUnits(SpeedUnits.KM_H);
     tntpReader.getSettings().setLengthUnits(LengthUnits.KM);
-    tntpReader.getSettings().setCapacityPeriod(1, TimeUnits.HOURS);
-    tntpReader.getSettings().setFreeFlowTravelTimeUnits(TimeUnits.HOURS);
+    tntpReader.getSettings().setCapacityPeriod(1, Unit.HOUR);
+    tntpReader.getSettings().setFreeFlowTravelTimeUnits(Unit.HOUR);
     tntpReader.getSettings().setDefaultMaximumSpeed(defaultMaxSpeedKmH);
     tntpReader.getSettings().setCoordinateReferenceSystem("EPSG:28992"); // RDS
     
@@ -227,8 +227,8 @@ public class TntpLeuvenConversionTest {
       /* TNTP DEMAND reader */
       TntpDemandsReader tntpDemandsReader = TntpDemandsReaderFactory.create(tntpZoningReader);
       tntpDemandsReader.getSettings().setDemandFileLocation(LEUVEN_DEMAND_FILE.toAbsolutePath().toString());
-      tntpDemandsReader.getSettings().setStartTimeSinceMidnight(8, TimeUnits.HOURS);
-      tntpDemandsReader.getSettings().setTimePeriodDuration(1, TimeUnits.HOURS);     
+      tntpDemandsReader.getSettings().setStartTimeSinceMidnight(8, Unit.HOUR);
+      tntpDemandsReader.getSettings().setTimePeriodDuration(1, Unit.HOUR);     
       
       /* PLANit DEMAND writer */
       PlanitDemandsWriter planitWriter = PlanitDemandsWriterFactory.create();

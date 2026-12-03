@@ -1,6 +1,5 @@
 package org.goplanit.tntp.converter.demands;
 
-import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Scanner;
@@ -17,8 +16,10 @@ import org.goplanit.userclass.TravellerType;
 import org.goplanit.userclass.UserClass;
 import org.goplanit.utils.exceptions.PlanItRunTimeException;
 import org.goplanit.utils.misc.LoggingUtils;
+import org.goplanit.utils.misc.UrlUtils;
 import org.goplanit.utils.mode.Mode;
 import org.goplanit.utils.time.TimePeriod;
+import org.goplanit.utils.unit.Unit;
 import org.goplanit.utils.zoning.Zone;
 import org.goplanit.zoning.Zoning;
 
@@ -80,9 +81,10 @@ public class TntpDemandsReader extends BaseReaderImpl<Demands> implements Demand
    */
   private TimePeriod creatAndRegistereDefaultTimePeriod() {
     // TNTP only has one time period, define it here
-    long timePeriodDurationSeconds = Math.round(settings.getTimePeriodDuration() * settings.getTimePeriodDurationUnit().getMultiplier() * 3600);
-    long startAtMidNightSeconds = Math.round(settings.getStartTimeSinceMidNight() * settings.getStartTimeSinceMidNightUnit().getMultiplier() * 3600);
-    var timePeriod = demandsToPopulate.timePeriods.getFactory().registerNew("TNTP-period", startAtMidNightSeconds, timePeriodDurationSeconds);
+    long timePeriodDurationSeconds = Math.round(settings.getTimePeriodDuration().convertTo(Unit.SECOND));
+    long startAtMidNightSeconds = Math.round(settings.getStartTimeSinceMidnight().convertTo(Unit.SECOND));
+    var timePeriod = demandsToPopulate.timePeriods.getFactory().registerNew(
+        "TNTP-period", startAtMidNightSeconds, timePeriodDurationSeconds);
     
     /* XML id */
     timePeriod.setXmlId(timePeriod.getDescription());
@@ -100,7 +102,8 @@ public class TntpDemandsReader extends BaseReaderImpl<Demands> implements Demand
    */  
   private UserClass creatAndRegistereDefaultUserClass(TravellerType travellerType) {
     if(referenceNetwork.getModes().size()>1) {
-      throw new PlanItRunTimeException("TNTP demands only support single mode, found more than one on reference network");
+      throw new PlanItRunTimeException(
+          "TNTP demands only support single mode, found more than one on reference network");
     }
     var mode = referenceNetwork.getModes().getFirst();
     var userClass = demandsToPopulate.userClasses.getFactory().registerNew("TNTP - user class", mode, travellerType);
@@ -133,7 +136,8 @@ public class TntpDemandsReader extends BaseReaderImpl<Demands> implements Demand
   } 
   
   /**
-   * initialise the source id trackers of generated PLANit entity types so we can lay indices on the source id as well for quick lookups
+   * initialise the source id trackers of generated PLANit entity types so we can lay indices on the source id as well
+   * for quick lookups
    * 
    */
   private void initialiseSourceIdTrackers() {    
@@ -152,13 +156,18 @@ public class TntpDemandsReader extends BaseReaderImpl<Demands> implements Demand
    * @return trips for this origin in PcuH
    */
   private double updateOdDemandMatrix(
-          final Map<String, Double> demandToDestination, final Zone originZone, final OdDemandMatrix odDemandMatrix, Mode mode, final TimePeriod timePeriod ) {
+          final Map<String, Double> demandToDestination,
+          final Zone originZone,
+          final OdDemandMatrix odDemandMatrix,
+          Mode mode,
+          final TimePeriod timePeriod ) {
     
     double originProductionVehH = 0;
     for (final String destinationZoneSourceId : demandToDestination.keySet()) {
       final Zone destinationZone = getBySourceId(Zone.class, destinationZoneSourceId);
       Double destinationDemandVeh = demandToDestination.get(destinationZoneSourceId);
-      double destinationDemandVehH = destinationDemandVeh>0 ? (destinationDemandVeh*mode.getPcu())/timePeriod.getDurationHours() : 0; 
+      double destinationDemandVehH =
+          destinationDemandVeh>0 ? (destinationDemandVeh*mode.getPcu())/timePeriod.getDurationHours() : 0;
       odDemandMatrix.setValue(originZone, destinationZone, destinationDemandVehH);
       originProductionVehH += destinationDemandVehH; 
     }
@@ -172,7 +181,11 @@ public class TntpDemandsReader extends BaseReaderImpl<Demands> implements Demand
    * @param referenceZoning to use
    * @param demandsToPopulate to use
    */
-  protected TntpDemandsReader(final TntpDemandsReaderSettings settings, final MacroscopicNetwork referenceNetwork, final Zoning referenceZoning, final Demands demandsToPopulate) {
+  protected TntpDemandsReader(
+      final TntpDemandsReaderSettings settings,
+      final MacroscopicNetwork referenceNetwork,
+      final Zoning referenceZoning,
+      final Demands demandsToPopulate) {
     this.settings = settings;
     this.referenceZoningReader = null;
 
@@ -241,7 +254,9 @@ public class TntpDemandsReader extends BaseReaderImpl<Demands> implements Demand
     var mode = referenceNetwork.getTransportLayers().getFirst().getFirstSupportedMode();
         
     double totalTripsPcuH = 0;
-    try (Scanner scanner = new Scanner(new File(settings.getDemandFileLocation()).getCanonicalFile())) {
+    var demandFile = UrlUtils.asLocalPathOrThrow(
+        settings.getInputSource(), "TNTP trips are read from a local file only, not from %s").toFile();
+    try (Scanner scanner = new Scanner(demandFile.getCanonicalFile())) {
       boolean readingMetadata = true;
       Zone originZone = null;
       Map<String, Double> demandToDestination = null;
@@ -265,7 +280,8 @@ public class TntpDemandsReader extends BaseReaderImpl<Demands> implements Demand
           if ((!line.isEmpty()) && (firstChar != '~')) {
             if (line.startsWith("Origin")) {
               if (demandToDestination != null) {
-                totalTripsPcuH += updateOdDemandMatrix(demandToDestination, originZone, odDemandMatrix, mode, timePeriod);
+                totalTripsPcuH +=
+                    updateOdDemandMatrix(demandToDestination, originZone, odDemandMatrix, mode, timePeriod);
               }
               final String[] cols = line.split("\\s+");
               originZone = getBySourceId(Zone.class, cols[1]);

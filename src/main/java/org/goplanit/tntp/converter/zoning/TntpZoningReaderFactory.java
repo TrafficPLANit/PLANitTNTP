@@ -7,8 +7,16 @@ import org.goplanit.utils.id.IdGroupingToken;
 import org.goplanit.zoning.Zoning;
 
 /**
- * Factory class for creating zoning reader in the TNTP format. Note that the zoning information of TNTP is captured within its network definition.
- * 
+ * Factory class for creating zoning reader in the TNTP format. Note that the zoning information of TNTP is captured
+ * within its network definition.
+ * <p>
+ * TNTP has no zoning file: the header of the network file says how many zones there are, and zone n is joined to the
+ * network at the node numbered n. So a zoning reader always reads the network file and works on a network read from
+ * it, given either as the network itself or as the network reader reading it, such as
+ * {@code TntpZoningReaderFactory.createFromTntpNetworkReader(networkReader)}, which takes the network file from the
+ * network reader's settings.
+ * </p>
+ *
  * @author markr
  *
  */
@@ -70,7 +78,9 @@ public class TntpZoningReaderFactory {
    * @return created TNTP zoning reader
    */
   public static TntpZoningReader create(
-      final TntpZoningReaderSettings zoningSettings, final MacroscopicNetwork referenceNetwork, final Zoning zoningToPopulate) {
+      final TntpZoningReaderSettings zoningSettings,
+      final MacroscopicNetwork referenceNetwork,
+      final Zoning zoningToPopulate) {
     return new TntpZoningReader(zoningSettings, referenceNetwork, zoningToPopulate);
   }
 
@@ -91,7 +101,7 @@ public class TntpZoningReaderFactory {
    */
   public static TntpZoningReader createFromTntpNetworkReader(final TntpNetworkReader tntpNetworkReader) {
     var tntpZoningReader =  create(new TntpZoningReaderSettings(), tntpNetworkReader);
-    tntpZoningReader.getSettings().setNetworkFileLocation(tntpNetworkReader.getSettings().getNetworkFile());
+    tntpZoningReader.getSettings().setInputSource(tntpNetworkReader.getSettings().getInputSource());
     return tntpZoningReader;
   }
 

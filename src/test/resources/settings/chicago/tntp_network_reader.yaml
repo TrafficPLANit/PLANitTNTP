@@ -1,0 +1,11 @@
+# The TNTP network reader settings of the Chicago Sketch network, as the conversion tests set them in code, the
+# network file columns left to their default
+planitTntpReaderSettings: 1
+inputSource: ../../ChicagoSketch/ChicagoSketch_net.tntp
+network:
+  nodeCoordinateFile: ../../ChicagoSketch/ChicagoSketch_node.tntp
+  sourceCrs: EPSG:26971
+  speedUnits: MILES_H
+  lengthUnits: MILES
+  freeFlowTravelTimeUnits: MINUTE
+  defaultMaximumSpeed: 25

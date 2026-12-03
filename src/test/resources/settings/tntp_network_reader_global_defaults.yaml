@@ -1,0 +1,34 @@
+# The kind of these settings and the version of their keys
+planitTntpReaderSettings: 1
+# --- standard ---
+# The TNTP file to read, such as ChicagoSketch_net.tntp, as a path relative to this settings file or a URL
+# inputSource:
+network:
+  # The settings of reading the network
+  # --- standard ---
+  # The period the capacities of the network file are given per, by its value and unit: HOUR, MINUTE, SECOND or
+  # MILLISECOND
+  capacityPeriod: {value: 1.0, unit: HOUR}
+  # The speed of a link whose free flow travel time the network file does not give, in the speed units of the network
+  # file; 0 for none
+  defaultMaximumSpeed: 0.0
+  # The unit of the free flow travel times of the network file: HOUR, MINUTE, SECOND or MILLISECOND
+  freeFlowTravelTimeUnits: HOUR
+  # The unit of the lengths of the network file
+  # Values: KM, M, MILES, FEET
+  lengthUnits: KM
+  # The node coordinates file to read, as a path relative to this settings file or a URL
+  # nodeCoordinateFile:
+  # The coordinate reference system of the node coordinates, by its code, such as EPSG:26971; the Cartesian one,
+  # EPSG:404000, by default
+  sourceCrs: EPSG:404000
+  # The unit of the speeds of the network file
+  # Values: KM_H, M_SEC, MILES_H, FEET_MIN
+  speedUnits: KM_H
+  # --- uncommon ---
+  # The column of the network file each value is in, counting from 0, by the value: UPSTREAM_NODE_ID,
+  # DOWNSTREAM_NODE_ID, CAPACITY_PER_LANE, LENGTH, MAXIMUM_SPEED, LINK_TYPE, B, POWER, TOLL, FREE_FLOW_TRAVEL_TIME,
+  # CRITICAL_SPEED or NUMBER_OF_LANES
+  networkFileColumns: {UPSTREAM_NODE_ID: 0, DOWNSTREAM_NODE_ID: 1, CAPACITY_PER_LANE: 2, LENGTH: 3, FREE_FLOW_TRAVEL_TIME: 4, B: 5, POWER: 6, MAXIMUM_SPEED: 7, TOLL: 8, LINK_TYPE: 9}
+  # Read each node's coordinates the other way round, the y before the x
+  swapNodeCoordinates: false

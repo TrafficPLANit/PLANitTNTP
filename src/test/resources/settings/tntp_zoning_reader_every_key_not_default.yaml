@@ -1,0 +1,5 @@
+# The kind of these settings and the version of their keys
+planitTntpReaderSettings: 1
+# --- standard ---
+# The TNTP file to read, such as ChicagoSketch_net.tntp, as a path relative to this settings file or a URL
+inputSource: https://example.org/tntp/ChicagoSketch_net.tntp

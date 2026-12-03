@@ -1,0 +1,13 @@
+# The kind of these settings and the version of their keys
+planitTntpReaderSettings: 1
+# --- standard ---
+# The TNTP file to read, such as ChicagoSketch_net.tntp, as a path relative to this settings file or a URL
+# inputSource:
+demands:
+  # The settings of reading the demands
+  # --- standard ---
+  # The start of the time period the demands are for, as the time since midnight, by its value and unit: HOUR, MINUTE,
+  # SECOND or MILLISECOND
+  startTimeSinceMidnight: {value: 8.0, unit: HOUR}
+  # The length of the time period the demands are for, by its value and unit: HOUR, MINUTE, SECOND or MILLISECOND
+  timePeriodDuration: {value: 1.0, unit: HOUR}

@@ -1,0 +1,6 @@
+# The TNTP demands reader settings of the Chicago Sketch trips, one hour from 8:00
+planitTntpReaderSettings: 1
+inputSource: ../../ChicagoSketch/ChicagoSketch_trips.tntp
+demands:
+  startTimeSinceMidnight: {value: 8, unit: HOUR}
+  timePeriodDuration: {value: 1, unit: HOUR}
