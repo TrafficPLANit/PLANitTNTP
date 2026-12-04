@@ -1,8 +1,13 @@
 package org.goplanit.tntp.converter.demands;
 
+import java.util.List;
 import java.util.logging.Logger;
 
+import org.goplanit.tntp.converter.TntpReaderSettingsSchema;
+import org.goplanit.utils.exceptions.ProblemsRunTimeException;
 import org.goplanit.utils.misc.LoggingUtils;
+import org.goplanit.utils.settings.SettingsSource;
+import org.goplanit.utils.settings.SettingsYamlLoader;
 import org.goplanit.utils.settings.annotations.CoveredBySettingsKey;
 import org.goplanit.utils.unit.DurationWithUnit;
 import org.goplanit.utils.unit.TimeUnit;
@@ -43,15 +48,28 @@ public class TntpDemandsReaderSettings extends TntpDemandsReaderYamlKeyedSetting
       LOGGER.severe("TNTP demand file location is not provided, unable to create demands");
       return false;
     }
-    if(getTimePeriodDuration()==null) {
-      LOGGER.severe("TNTP time period duration not set, unable to create demands");
-      return false;
-    }
-    if(getStartTimeSinceMidnight()==null) {
-      LOGGER.severe("TNTP start time of period not set, unable to create demands");
-      return false;
-    }
     return true;
+  }
+
+  /**
+   * Demands reader settings made from settings files, such as
+   * <pre>
+   * planitTntpReaderSettings: 1
+   * inputSource: ChicagoSketch_trips.tntp
+   * demands:
+   *   timePeriod:
+   *     duration: {value: 30.0, unit: MINUTE}
+   * </pre>
+   * <p>
+   * The sources apply in order, a later one winning for a replacing key.
+   * </p>
+   *
+   * @param sources in the order they apply
+   * @return the settings
+   * @throws ProblemsRunTimeException holding every problem found in the sources
+   */
+  public static TntpDemandsReaderSettings createFromYaml(List<SettingsSource> sources) {
+    return new SettingsYamlLoader(TntpReaderSettingsSchema.SCHEMA, sources).create(TntpDemandsReaderSettings.class);
   }
 
   /** Constructor, without a trips file */
@@ -98,9 +116,9 @@ public class TntpDemandsReaderSettings extends TntpDemandsReaderYamlKeyedSetting
    * @param duration of the time period, in the unit
    * @param durationUnit of the duration
    */
-  @CoveredBySettingsKey("timePeriodDuration")
+  @CoveredBySettingsKey("timePeriod.duration")
   public void setTimePeriodDuration(final Number duration, final TimeUnit durationUnit) {
-    setTimePeriodDuration(DurationWithUnit.of(duration.doubleValue(), durationUnit));
+    getTimePeriodSettings().setDuration(DurationWithUnit.of(duration.doubleValue(), durationUnit));
   }
 
   /**
@@ -109,9 +127,9 @@ public class TntpDemandsReaderSettings extends TntpDemandsReaderYamlKeyedSetting
    * @param startTime the time since midnight, in the unit
    * @param startTimeUnit of the start time
    */
-  @CoveredBySettingsKey("startTimeSinceMidnight")
+  @CoveredBySettingsKey("timePeriod.startTimeSinceMidnight")
   public void setStartTimeSinceMidnight(final Number startTime, final TimeUnit startTimeUnit) {
-    setStartTimeSinceMidnight(DurationWithUnit.of(startTime.doubleValue(), startTimeUnit));
+    getTimePeriodSettings().setStartTimeSinceMidnight(DurationWithUnit.of(startTime.doubleValue(), startTimeUnit));
   }
 
   /**

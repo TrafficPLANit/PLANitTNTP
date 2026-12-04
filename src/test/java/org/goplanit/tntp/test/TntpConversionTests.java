@@ -15,13 +15,15 @@ import org.goplanit.io.converter.zoning.PlanitZoningWriterFactory;
 import org.goplanit.io.test.PlanitAssertionUtils;
 import org.goplanit.logging.Logging;
 import org.goplanit.network.MacroscopicNetwork;
-import org.goplanit.tntp.converter.TntpReaderSettingsFactory;
 import org.goplanit.tntp.converter.demands.TntpDemandsReader;
 import org.goplanit.tntp.converter.demands.TntpDemandsReaderFactory;
+import org.goplanit.tntp.converter.demands.TntpDemandsReaderSettings;
 import org.goplanit.tntp.converter.network.TntpNetworkReader;
 import org.goplanit.tntp.converter.network.TntpNetworkReaderFactory;
+import org.goplanit.tntp.converter.network.TntpNetworkReaderSettings;
 import org.goplanit.tntp.converter.zoning.TntpZoningReader;
 import org.goplanit.tntp.converter.zoning.TntpZoningReaderFactory;
+import org.goplanit.tntp.converter.zoning.TntpZoningReaderSettings;
 import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
 import org.goplanit.tntp.enums.SpeedUnits;
@@ -395,13 +397,13 @@ public class TntpConversionTests {
     final Path PLANIT_REF_DIR = Path.of(RESOURCE_PATH.toString(), "planit", "chicago");
 
     var idToken = IdGenerator.createIdGroupingToken("testTntp2PlanitChicagoFromSettingsFiles");
-    var tntpNetworkReader = TntpNetworkReaderFactory.create(TntpReaderSettingsFactory
-        .createNetworkReaderSettingsFromYaml(chicagoSettingsSources("tntp_network_reader.yaml")),
+    var tntpNetworkReader = TntpNetworkReaderFactory.create(
+        TntpNetworkReaderSettings.createFromYaml(chicagoSettingsSources("tntp_network_reader.yaml")),
         new MacroscopicNetwork(idToken));
-    var tntpZoningReader = TntpZoningReaderFactory.create(TntpReaderSettingsFactory
-        .createZoningReaderSettingsFromYaml(chicagoSettingsSources("tntp_zoning_reader.yaml")), tntpNetworkReader);
-    var tntpDemandsReader = TntpDemandsReaderFactory.create(TntpReaderSettingsFactory
-        .createDemandsReaderSettingsFromYaml(chicagoSettingsSources("tntp_demands_reader.yaml")), tntpZoningReader);
+    var tntpZoningReader = TntpZoningReaderFactory.create(
+        TntpZoningReaderSettings.createFromYaml(chicagoSettingsSources("tntp_zoning_reader.yaml")), tntpNetworkReader);
+    var tntpDemandsReader = TntpDemandsReaderFactory.create(
+        TntpDemandsReaderSettings.createFromYaml(chicagoSettingsSources("tntp_demands_reader.yaml")), tntpZoningReader);
 
     var planitWriter = PlanitDemandsWriterFactory.create();
     planitWriter.getSettings().setOutputDirectory(PLANIT_OUTPUT_DIR.toAbsolutePath().toString());

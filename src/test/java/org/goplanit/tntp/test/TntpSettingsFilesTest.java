@@ -1,12 +1,12 @@
 package org.goplanit.tntp.test;
 
 import org.goplanit.logging.Logging;
-import org.goplanit.tntp.converter.TntpReaderSettingsFactory;
 import org.goplanit.tntp.converter.demands.TntpDemandsReaderSettings;
 import org.goplanit.tntp.converter.network.TntpNetworkReaderSettings;
 import org.goplanit.tntp.converter.zoning.TntpZoningReaderSettings;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
 import org.goplanit.utils.geo.PlanitJtsCrsUtils;
+import org.goplanit.utils.misc.FileUtils;
 import org.goplanit.utils.settings.SettingsSource;
 import org.goplanit.utils.settings.problem.SettingsProblemKind;
 import org.goplanit.utils.test.SettingsYamlAssertionUtils;
@@ -19,7 +19,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 /**
  * Tests the settings files of the TNTP network, zoning and demands readers: every key read from a file and written out
  * again, the global defaults written out, a reset, files of another header refused, stacked files, keys refused, files
- * found next to the settings file, and the defaults a file need not give
+ * found next to the settings file, the defaults a file need not give, and the demands' time period in its section
  *
  * @author markr
  */
@@ -73,8 +72,18 @@ public class TntpSettingsFilesTest {
    * @return the settings
    */
   private static TntpNetworkReaderSettings networkSettingsOf(String body) {
-    return TntpReaderSettingsFactory.createNetworkReaderSettingsFromYaml(
+    return TntpNetworkReaderSettings.createFromYaml(
         List.of(SettingsSource.ofText(READER_HEADER + body)));
+  }
+
+  /**
+   * Demands reader settings made from the text of one source
+   *
+   * @param body of the source, after its header
+   * @return the settings
+   */
+  private static TntpDemandsReaderSettings demandsSettingsOf(String body) {
+    return TntpDemandsReaderSettings.createFromYaml(List.of(SettingsSource.ofText(READER_HEADER + body)));
   }
 
   /**
@@ -86,9 +95,7 @@ public class TntpSettingsFilesTest {
    * @throws IOException when the file cannot be written
    */
   private Path writeFile(String relativePath, String text) throws IOException {
-    var file = tempDir.resolve(relativePath);
-    Files.createDirectories(file.getParent());
-    return Files.writeString(file, text);
+    return FileUtils.writeStringCreatingParentDirectories(tempDir.resolve(relativePath), text);
   }
 
   /**
@@ -120,13 +127,13 @@ public class TntpSettingsFilesTest {
   @Test
   public void fileWrittenAgainBySettingsMadeFromIt() throws IOException {
     SettingsYamlAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
-        TntpReaderSettingsFactory::createNetworkReaderSettingsFromYaml, everyKeyNotDefaultFile("tntp_network_reader"),
+        TntpNetworkReaderSettings::createFromYaml, everyKeyNotDefaultFile("tntp_network_reader"),
         tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
-        TntpReaderSettingsFactory::createZoningReaderSettingsFromYaml, everyKeyNotDefaultFile("tntp_zoning_reader"),
+        TntpZoningReaderSettings::createFromYaml, everyKeyNotDefaultFile("tntp_zoning_reader"),
         tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
-        TntpReaderSettingsFactory::createDemandsReaderSettingsFromYaml, everyKeyNotDefaultFile("tntp_demands_reader"),
+        TntpDemandsReaderSettings::createFromYaml, everyKeyNotDefaultFile("tntp_demands_reader"),
         tempDir);
   }
 
@@ -134,13 +141,13 @@ public class TntpSettingsFilesTest {
   @Test
   public void fileWrittenBySettingsAtTheirDefaults() throws IOException {
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
-        TntpReaderSettingsFactory::createNetworkReaderSettingsFromYaml, new TntpNetworkReaderSettings(),
+        TntpNetworkReaderSettings::createFromYaml, new TntpNetworkReaderSettings(),
         globalDefaultsFile("tntp_network_reader"), tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
-        TntpReaderSettingsFactory::createZoningReaderSettingsFromYaml, new TntpZoningReaderSettings(),
+        TntpZoningReaderSettings::createFromYaml, new TntpZoningReaderSettings(),
         globalDefaultsFile("tntp_zoning_reader"), tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
-        TntpReaderSettingsFactory::createDemandsReaderSettingsFromYaml, new TntpDemandsReaderSettings(),
+        TntpDemandsReaderSettings::createFromYaml, new TntpDemandsReaderSettings(),
         globalDefaultsFile("tntp_demands_reader"), tempDir);
   }
 
@@ -151,13 +158,13 @@ public class TntpSettingsFilesTest {
   @Test
   public void resetGivesSettingsAsMadeNew() throws IOException {
     SettingsYamlAssertionUtils.assertResetGivesSettingsAsMadeNew(
-        TntpReaderSettingsFactory::createNetworkReaderSettingsFromYaml, TntpNetworkReaderSettings::reset,
+        TntpNetworkReaderSettings::createFromYaml, TntpNetworkReaderSettings::reset,
         everyKeyNotDefaultFile("tntp_network_reader"), new TntpNetworkReaderSettings(), tempDir);
     SettingsYamlAssertionUtils.assertResetGivesSettingsAsMadeNew(
-        TntpReaderSettingsFactory::createZoningReaderSettingsFromYaml, TntpZoningReaderSettings::reset,
+        TntpZoningReaderSettings::createFromYaml, TntpZoningReaderSettings::reset,
         everyKeyNotDefaultFile("tntp_zoning_reader"), new TntpZoningReaderSettings(), tempDir);
     SettingsYamlAssertionUtils.assertResetGivesSettingsAsMadeNew(
-        TntpReaderSettingsFactory::createDemandsReaderSettingsFromYaml, TntpDemandsReaderSettings::reset,
+        TntpDemandsReaderSettings::createFromYaml, TntpDemandsReaderSettings::reset,
         everyKeyNotDefaultFile("tntp_demands_reader"), new TntpDemandsReaderSettings(), tempDir);
   }
 
@@ -165,14 +172,14 @@ public class TntpSettingsFilesTest {
   @Test
   public void fileOfAnotherHeaderRefused() {
     SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.WRONG_HEADER,
-        () -> TntpReaderSettingsFactory.createNetworkReaderSettingsFromYaml(
+        () -> TntpNetworkReaderSettings.createFromYaml(
             List.of(SettingsSource.ofText("planitIoReaderSettings: 1\nsyncXmlIdsToIds: true\n"))));
   }
 
   /** Sources stack in order, the last one giving a key winning */
   @Test
   public void stackedFiles() {
-    var settings = TntpReaderSettingsFactory.createNetworkReaderSettingsFromYaml(List.of(
+    var settings = TntpNetworkReaderSettings.createFromYaml(List.of(
         SettingsSource.ofText(READER_HEADER + "network:\n  swapNodeCoordinates: true\n"),
         SettingsSource.ofText(READER_HEADER + "network:\n  swapNodeCoordinates: false\n")));
     assertFalse(settings.isSwapNodeCoordinates());
@@ -182,7 +189,7 @@ public class TntpSettingsFilesTest {
   @Test
   public void networkKeyRefusedByTheZoningReader() {
     var problem = SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.UNKNOWN_KEY,
-        () -> TntpReaderSettingsFactory.createZoningReaderSettingsFromYaml(
+        () -> TntpZoningReaderSettings.createFromYaml(
             List.of(SettingsSource.ofText(READER_HEADER + "zoning:\n  speedUnits: MILES_H\n"))));
     assertEquals("zoning.speedUnits", problem.getSubject());
   }
@@ -191,7 +198,7 @@ public class TntpSettingsFilesTest {
   @Test
   public void networkSectionRefusedByTheDemandsReader() {
     var problem = SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.UNKNOWN_KEY,
-        () -> TntpReaderSettingsFactory.createDemandsReaderSettingsFromYaml(
+        () -> TntpDemandsReaderSettings.createFromYaml(
             List.of(SettingsSource.ofText(READER_HEADER + "network:\n  speedUnits: MILES_H\n"))));
     assertEquals("network", problem.getSubject());
   }
@@ -218,7 +225,7 @@ public class TntpSettingsFilesTest {
     var file = writeFile("chicago/tntp_network.yaml", READER_HEADER + "inputSource: ChicagoSketch_net.tntp\n" +
         "network:\n  nodeCoordinateFile: ChicagoSketch_node.tntp\n");
     var settings =
-        TntpReaderSettingsFactory.createNetworkReaderSettingsFromYaml(List.of(SettingsSource.ofFile(file)));
+        TntpNetworkReaderSettings.createFromYaml(List.of(SettingsSource.ofFile(file)));
 
     assertEquals(tempDir.resolve("chicago/ChicagoSketch_net.tntp"), Path.of(settings.getInputSource().toURI()));
     assertEquals(tempDir.resolve("chicago/ChicagoSketch_node.tntp"), Path.of(settings.getNodeCoordinateFile().toURI()));
@@ -237,14 +244,40 @@ public class TntpSettingsFilesTest {
         settings.getNetworkFileColumns());
   }
 
-  /** The demand period is given by its start and its length, each with its unit */
+  /** The demand period is given in the section timePeriod by its start and its length, each with its unit */
   @Test
   public void demandPeriodFromAFile() {
-    var settings = TntpReaderSettingsFactory.createDemandsReaderSettingsFromYaml(List.of(SettingsSource.ofText(
-        READER_HEADER + "demands:\n  startTimeSinceMidnight: {value: 8, unit: HOUR}\n" +
-            "  timePeriodDuration: {value: 30, unit: MINUTE}\n")));
+    var settings = demandsSettingsOf("demands:\n  timePeriod:\n    startTimeSinceMidnight: {value: 7, unit: HOUR}\n" +
+        "    duration: {value: 30, unit: MINUTE}\n");
 
-    assertEquals(DurationWithUnit.of(8, Unit.HOUR), settings.getStartTimeSinceMidnight());
-    assertEquals(DurationWithUnit.of(30, Unit.MINUTE), settings.getTimePeriodDuration());
+    assertEquals(DurationWithUnit.of(7, Unit.HOUR), settings.getTimePeriodSettings().getStartTimeSinceMidnight());
+    assertEquals(DurationWithUnit.of(30, Unit.MINUTE), settings.getTimePeriodSettings().getDuration());
+  }
+
+  /** A file giving no time period gives 8:00 for one hour */
+  @Test
+  public void demandPeriodDefaults() {
+    var settings = demandsSettingsOf("");
+
+    assertEquals(DurationWithUnit.of(8, Unit.HOUR), settings.getTimePeriodSettings().getStartTimeSinceMidnight());
+    assertEquals(DurationWithUnit.of(1, Unit.HOUR), settings.getTimePeriodSettings().getDuration());
+  }
+
+  /** The period's former keys, given in the demands section, are each a problem naming the key */
+  @Test
+  public void formerPeriodKeysRefused() {
+    for (var key : List.of("startTimeSinceMidnight", "timePeriodDuration")) {
+      var problem = SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.UNKNOWN_KEY,
+          () -> demandsSettingsOf("demands:\n  " + key + ": {value: 1, unit: HOUR}\n"));
+      assertEquals("demands." + key, problem.getSubject());
+    }
+  }
+
+  /** A start given without its unit is a problem naming the key */
+  @Test
+  public void demandPeriodStartWithoutItsUnitRefused() {
+    var problem = SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.VALUE_REFUSED,
+        () -> demandsSettingsOf("demands:\n  timePeriod:\n    startTimeSinceMidnight: 3\n"));
+    assertEquals("demands.timePeriod.startTimeSinceMidnight", problem.getSubject());
   }
 }

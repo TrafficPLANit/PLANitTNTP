@@ -1,12 +1,16 @@
 package org.goplanit.tntp.test;
 
+import org.goplanit.tntp.converter.TntpReaderSettingsSchema;
 import org.goplanit.tntp.converter.demands.TntpDemandsReaderSettings;
+import org.goplanit.tntp.converter.demands.TntpDemandsReaderYamlKeyedSettings;
 import org.goplanit.tntp.converter.network.TntpNetworkReaderSettings;
+import org.goplanit.tntp.converter.network.TntpNetworkReaderYamlKeyedSettings;
 import org.goplanit.tntp.converter.zoning.TntpZoningReaderSettings;
 import org.goplanit.utils.settings.SettingsCoverage;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -21,6 +25,11 @@ public class TntpSettingsCoverageTest {
   /** the coverage of the settings classes of the TNTP network, zoning and demands readers */
   private static final SettingsCoverage COVERAGE = SettingsCoverage.of(
       TntpNetworkReaderSettings.class, TntpZoningReaderSettings.class, TntpDemandsReaderSettings.class);
+
+  /** each settings class with keys and methods for code, and the YAML keyed class it extends that holds its keys */
+  private static final Map<Class<?>, Class<?>> YAML_KEYED_CLASS_BY_SETTINGS_CLASS = Map.of(
+      TntpNetworkReaderSettings.class, TntpNetworkReaderYamlKeyedSettings.class,
+      TntpDemandsReaderSettings.class, TntpDemandsReaderYamlKeyedSettings.class);
 
   /** Every method changing settings has exactly one marker */
   @Test
@@ -44,5 +53,20 @@ public class TntpSettingsCoverageTest {
   @Test
   public void everyCoveringKeyExists() {
     assertEquals(List.of(), COVERAGE.findUnknownCoveringKeys());
+  }
+
+  /**
+   * Each settings class with a YAML keyed class extends it directly, declares and overrides no key or section, and
+   * its YAML keyed class declares only keys and sections, its reset and its logSettings(int)
+   */
+  @Test
+  public void yamlKeyedClassesHoldOnlyTheKeys() {
+    assertEquals(List.of(), SettingsCoverage.findYamlKeyedSplitProblems(YAML_KEYED_CLASS_BY_SETTINGS_CLASS));
+  }
+
+  /** Every settings class filling a section of the reader's files is made from them through its class */
+  @Test
+  public void everySettingsClassFillingASectionHasCreateFromYaml() {
+    assertEquals(List.of(), COVERAGE.findSettingsClassesWithoutCreateFromYaml(TntpReaderSettingsSchema.SCHEMA));
   }
 }

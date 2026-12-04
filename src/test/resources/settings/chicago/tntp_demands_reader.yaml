@@ -2,5 +2,6 @@
 planitTntpReaderSettings: 1
 inputSource: ../../ChicagoSketch/ChicagoSketch_trips.tntp
 demands:
-  startTimeSinceMidnight: {value: 8, unit: HOUR}
-  timePeriodDuration: {value: 1, unit: HOUR}
+  timePeriod:
+    startTimeSinceMidnight: {value: 8, unit: HOUR}
+    duration: {value: 1, unit: HOUR}

@@ -23,7 +23,8 @@ import org.goplanit.utils.settings.SettingsSchema;
  * planitTntpReaderSettings: 1
  * inputSource: ChicagoSketch_trips.tntp
  * demands:
- *   timePeriodDuration: {value: 1, unit: HOUR}
+ *   timePeriod:
+ *     duration: {value: 1, unit: HOUR}
  * </pre>
  * <p>
  * The input source, on {@link TntpReaderSettings}, sits at the top level, so one source naming the network file serves

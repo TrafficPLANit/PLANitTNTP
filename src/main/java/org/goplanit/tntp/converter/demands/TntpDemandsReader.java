@@ -81,8 +81,9 @@ public class TntpDemandsReader extends BaseReaderImpl<Demands> implements Demand
    */
   private TimePeriod creatAndRegistereDefaultTimePeriod() {
     // TNTP only has one time period, define it here
-    long timePeriodDurationSeconds = Math.round(settings.getTimePeriodDuration().convertTo(Unit.SECOND));
-    long startAtMidNightSeconds = Math.round(settings.getStartTimeSinceMidnight().convertTo(Unit.SECOND));
+    var timePeriodSettings = settings.getTimePeriodSettings();
+    long timePeriodDurationSeconds = Math.round(timePeriodSettings.getDuration().convertTo(Unit.SECOND));
+    long startAtMidNightSeconds = Math.round(timePeriodSettings.getStartTimeSinceMidnight().convertTo(Unit.SECOND));
     var timePeriod = demandsToPopulate.timePeriods.getFactory().registerNew(
         "TNTP-period", startAtMidNightSeconds, timePeriodDurationSeconds);
     

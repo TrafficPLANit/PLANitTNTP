@@ -6,8 +6,11 @@ inputSource: https://example.org/tntp/ChicagoSketch_trips.tntp
 demands:
   # The settings of reading the demands
   # --- standard ---
-  # The start of the time period the demands are for, as the time since midnight, by its value and unit: HOUR, MINUTE,
-  # SECOND or MILLISECOND
-  startTimeSinceMidnight: {value: 420.0, unit: MINUTE}
-  # The length of the time period the demands are for, by its value and unit: HOUR, MINUTE, SECOND or MILLISECOND
-  timePeriodDuration: {value: 30.0, unit: MINUTE}
+  timePeriod:
+    # The time period the demands are for
+    # --- standard ---
+    # The length of the time period the demands are for, by its value and unit: HOUR, MINUTE, SECOND or MILLISECOND
+    duration: {value: 30.0, unit: MINUTE}
+    # The start of the time period the demands are for, as the time since midnight, by its value and unit: HOUR, MINUTE,
+    # SECOND or MILLISECOND
+    startTimeSinceMidnight: {value: 420.0, unit: MINUTE}

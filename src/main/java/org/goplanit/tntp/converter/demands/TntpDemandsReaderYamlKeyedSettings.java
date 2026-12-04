@@ -1,12 +1,9 @@
 package org.goplanit.tntp.converter.demands;
 
-import java.util.logging.Logger;
-
+import org.goplanit.converter.demands.TimePeriodSettings;
 import org.goplanit.tntp.converter.TntpReaderSettings;
-import org.goplanit.utils.misc.LoggingUtils;
 import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
-import org.goplanit.utils.settings.annotations.SettingsRead;
-import org.goplanit.utils.settings.annotations.SettingsWrite;
+import org.goplanit.utils.settings.annotations.SettingsSection;
 import org.goplanit.utils.unit.DurationWithUnit;
 import org.goplanit.utils.unit.Unit;
 
@@ -19,8 +16,9 @@ import org.goplanit.utils.unit.Unit;
  * planitTntpReaderSettings: 1
  * inputSource: ChicagoSketch_trips.tntp
  * demands:
- *   startTimeSinceMidnight: {value: 8, unit: HOUR}
- *   timePeriodDuration: {value: 30, unit: MINUTE}
+ *   timePeriod:
+ *     startTimeSinceMidnight: {value: 8, unit: HOUR}
+ *     duration: {value: 30, unit: MINUTE}
  * </pre>
  * <p>
  * It holds every key of the demands reader, so the methods for code only, such as setting the trips file by its text
@@ -32,14 +30,9 @@ import org.goplanit.utils.unit.Unit;
  */
 public abstract class TntpDemandsReaderYamlKeyedSettings extends TntpReaderSettings {
 
-  /** logger to use */
-  private static final Logger LOGGER = Logger.getLogger(TntpDemandsReaderYamlKeyedSettings.class.getCanonicalName());
-
-  /** the start of the time period the demands are for, as the time since midnight */
-  private DurationWithUnit startTimeSinceMidnight = DEFAULT_START_TIME_SINCE_MIDNIGHT;
-
-  /** the length of the time period the demands are for */
-  private DurationWithUnit timePeriodDuration = DEFAULT_TIME_PERIOD_DURATION;
+  /** the time period the demands are for, 8:00 for one hour by default */
+  private final TimePeriodSettings timePeriodSettings =
+      new TimePeriodSettings(DEFAULT_START_TIME_SINCE_MIDNIGHT, DEFAULT_TIME_PERIOD_DURATION);
 
   /** Constructor, without a trips file */
   protected TntpDemandsReaderYamlKeyedSettings() {
@@ -53,68 +46,33 @@ public abstract class TntpDemandsReaderYamlKeyedSettings extends TntpReaderSetti
   public static final DurationWithUnit DEFAULT_TIME_PERIOD_DURATION = DurationWithUnit.of(1, Unit.HOUR);
 
   /**
-   * The start of the time period the demands are for, as the time since midnight
+   * The time period the demands are for: its start, as the time since midnight, and its length
    *
-   * @return the start
+   * @return the settings of the time period
    */
-  @SettingsRead(key = "startTimeSinceMidnight")
-  public DurationWithUnit getStartTimeSinceMidnight() {
-    return startTimeSinceMidnight;
+  @SettingsSection(key = "timePeriod", level = SettingsKeyLevel.STANDARD,
+      description = "The time period the demands are for")
+  public TimePeriodSettings getTimePeriodSettings() {
+    return timePeriodSettings;
   }
 
   /**
-   * Set the start of the time period the demands are for, as the time since midnight
-   *
-   * @param startTimeSinceMidnight the start
-   */
-  @SettingsWrite(key = "startTimeSinceMidnight", level = SettingsKeyLevel.STANDARD,
-      description = "The start of the time period the demands are for, as the time since midnight, by its value and "
-          + "unit: HOUR, MINUTE, SECOND or MILLISECOND")
-  public void setStartTimeSinceMidnight(DurationWithUnit startTimeSinceMidnight) {
-    this.startTimeSinceMidnight = startTimeSinceMidnight;
-  }
-
-  /**
-   * The length of the time period the demands are for
-   *
-   * @return the length
-   */
-  @SettingsRead(key = "timePeriodDuration")
-  public DurationWithUnit getTimePeriodDuration() {
-    return timePeriodDuration;
-  }
-
-  /**
-   * Set the length of the time period the demands are for
-   *
-   * @param timePeriodDuration the length
-   */
-  @SettingsWrite(key = "timePeriodDuration", level = SettingsKeyLevel.STANDARD,
-      description = "The length of the time period the demands are for, by its value and unit: HOUR, MINUTE, SECOND "
-          + "or MILLISECOND")
-  public void setTimePeriodDuration(DurationWithUnit timePeriodDuration) {
-    this.timePeriodDuration = timePeriodDuration;
-  }
-
-  /**
-   * Put every key back to its default, the trips file included
+   * Put every key back to its default, the trips file and the time period included
    */
   @Override
   public void reset() {
     super.reset();
-    this.startTimeSinceMidnight = DEFAULT_START_TIME_SINCE_MIDNIGHT;
-    this.timePeriodDuration = DEFAULT_TIME_PERIOD_DURATION;
+    timePeriodSettings.reset();
   }
 
   /**
-   * Log every key, the trips file included
+   * Log every key, the trips file and the time period included
    *
    * @param level indentation level to apply
    */
   @Override
   public void logSettings(int level) {
     super.logSettings(level);
-    LOGGER.info(LoggingUtils.settingsValue("Start time of period", getStartTimeSinceMidnight(), level));
-    LOGGER.info(LoggingUtils.settingsValue("Duration of time period", getTimePeriodDuration(), level));
+    timePeriodSettings.logSettings(level);
   }
 }

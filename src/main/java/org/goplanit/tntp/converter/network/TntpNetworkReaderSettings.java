@@ -2,11 +2,16 @@ package org.goplanit.tntp.converter.network;
 
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.logging.Logger;
 
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
+import org.goplanit.tntp.converter.TntpReaderSettingsSchema;
+import org.goplanit.utils.exceptions.ProblemsRunTimeException;
 import org.goplanit.utils.math.TypeConversionUtil;
 import org.goplanit.utils.misc.LoggingUtils;
+import org.goplanit.utils.settings.SettingsSource;
+import org.goplanit.utils.settings.SettingsYamlLoader;
 import org.goplanit.utils.settings.annotations.CoveredBySettingsKey;
 import org.goplanit.utils.unit.DurationWithUnit;
 import org.goplanit.utils.unit.TimeUnit;
@@ -37,6 +42,26 @@ import org.goplanit.utils.settings.annotations.SettingsSection;
 public class TntpNetworkReaderSettings extends TntpNetworkReaderYamlKeyedSettings {
 
   private static final Logger LOGGER = Logger.getLogger(TntpNetworkReaderSettings.class.getCanonicalName());
+
+  /**
+   * Network reader settings made from settings files, such as
+   * <pre>
+   * planitTntpReaderSettings: 1
+   * inputSource: ChicagoSketch_net.tntp
+   * network:
+   *   speedUnits: MILES_H
+   * </pre>
+   * <p>
+   * The sources apply in order, a later one winning for a replacing key.
+   * </p>
+   *
+   * @param sources in the order they apply
+   * @return the settings
+   * @throws ProblemsRunTimeException holding every problem found in the sources
+   */
+  public static TntpNetworkReaderSettings createFromYaml(List<SettingsSource> sources) {
+    return new SettingsYamlLoader(TntpReaderSettingsSchema.SCHEMA, sources).create(TntpNetworkReaderSettings.class);
+  }
 
   /** Constructor, without a network file */
   public TntpNetworkReaderSettings() {
