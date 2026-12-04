@@ -16,7 +16,7 @@ import org.goplanit.output.property.OutputPropertyType;
 import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
 import org.goplanit.tntp.enums.SpeedUnits;
-import org.goplanit.tntp.enums.TimeUnits;
+import org.goplanit.utils.unit.Unit;
 import org.goplanit.tntp.input.TntpInputBuilder;
 import org.goplanit.tntp.test.utils.TntpTestHelper;
 import org.goplanit.utils.id.IdGenerator;
@@ -41,7 +41,7 @@ public class TntpAssignmentTest {
   /** the logger */
   private static Logger LOGGER = null;
 
-  private static final Path projectPath = Path.of("src","test","resources");
+  private static final Path projectPath = Path.of("src", "test","resources");
   private static final Path chicagoPath = Path.of(projectPath.toString(),"ChicagoSketch");
   private static final Path siouxFallsPath = Path.of(projectPath.toString(),"SiouxFalls");
 
@@ -59,11 +59,9 @@ public class TntpAssignmentTest {
   }
   
   /**
-   * Compare the results for Chicago-Sketch TNTP network with previous results.
-   *
-   *
-   * The published results can be found at
-   * https://github.com/bstabler/TransportationNetworks/blob/master/Chicago-Sketch/ChicagoSketch_flow.tntp.
+   * Compare the results for the Chicago-Sketch TNTP network with previous results, published at
+   * <a href="https://github.com/bstabler/TransportationNetworks/blob/master/Chicago-Sketch/ChicagoSketch_flow.tntp">
+   *   Chicago sketch</a>.
    */
   @Test
   public void ChicagoSketchTest() {
@@ -81,7 +79,7 @@ public class TntpAssignmentTest {
       /* PREP */
       final TntpInputBuilder tntp = new TntpInputBuilder(NETWORK_FILE, NODE_FILE, DEMANDS_FILE);
             
-      // TODO - The following arrangement of columns is correct for Chicago Sketch and Philadelphia.
+      // The following arrangement of columns is correct for Chicago Sketch and Philadelphia.
       // For some other cities the arrangement is different.
       final Map<NetworkFileColumnType, Integer> networkFileColumns = new HashMap<NetworkFileColumnType, Integer>();
       networkFileColumns.put(NetworkFileColumnType.UPSTREAM_NODE_ID, 0);
@@ -98,14 +96,14 @@ public class TntpAssignmentTest {
       
       tntp.getNetworkReaderSettings().setSpeedUnits( SpeedUnits.MILES_H);
       tntp.getNetworkReaderSettings().setLengthUnits(LengthUnits.MILES);
-      tntp.getNetworkReaderSettings().setFreeFlowTravelTimeUnits(TimeUnits.MINUTES);
-      tntp.getNetworkReaderSettings().setCapacityPeriod(1, TimeUnits.HOURS);
+      tntp.getNetworkReaderSettings().setFreeFlowTravelTimeUnits(Unit.MINUTE);
+      tntp.getNetworkReaderSettings().setCapacityPeriod(1, Unit.HOUR);
       tntp.getNetworkReaderSettings().setDefaultMaximumSpeed(DEFAULT_MAX_SPEED_MPH);
             
       var demandsReaderSettings = tntp.getDemandsReaderSettings();
       /* 1h peak demand as per */
-      demandsReaderSettings.setStartTimeSinceMidnight(8, TimeUnits.HOURS);
-      demandsReaderSettings.setTimePeriodDuration(1, TimeUnits.HOURS);                
+      demandsReaderSettings.setStartTimeSinceMidnight(8, Unit.HOUR);
+      demandsReaderSettings.setTimePeriodDuration(1, Unit.HOUR);                
             
       /* EXECUTE */
       var resultPair = TntpTestHelper.execute(tntp, MAX_ITERATIONS, EPSILON);
@@ -116,21 +114,28 @@ public class TntpAssignmentTest {
       var demands = project.demands.getFirst();
       var network = (MacroscopicNetwork)project.physicalNetworks.getFirst();
       
-      final Map<String, Map<String, double[]>> resultsMap = TntpTestHelper.parseStandardResultsFile(STANDARD_RESULTS_FILE);
+      final Map<String, Map<String, double[]>> resultsMap =
+          TntpTestHelper.parseStandardResultsFile(STANDARD_RESULTS_FILE);
       final TimePeriod timePeriod = demands.timePeriods.firstMatch(tp -> tp.getExternalId().equals("1"));
       final int iterationIndex = memoryOutputFormatter.getLastIteration();
       final Mode mode = network.getModes().getFirst();
       
-      final int flowPosition = memoryOutputFormatter.getPositionOfOutputValueProperty(OutputType.LINK, OutputPropertyType.FLOW);
-      final int costPosition = memoryOutputFormatter.getPositionOfOutputValueProperty(OutputType.LINK, OutputPropertyType.LINK_SEGMENT_COST);
-      //final int linkTypePosition = memoryOutputFormatter.getPositionOfOutputValueProperty(OutputType.LINK, OutputPropertyType.LINK_SEGMENT_TYPE_NAME);
-      final int downstreamNodeExternalIdPosition = memoryOutputFormatter.getPositionOfOutputKeyProperty(OutputType.LINK, OutputPropertyType.DOWNSTREAM_NODE_EXTERNAL_ID);
-      final int upstreamNodeExternalIdPosition = memoryOutputFormatter.getPositionOfOutputKeyProperty(OutputType.LINK, OutputPropertyType.UPSTREAM_NODE_EXTERNAL_ID);
+      final int flowPosition =
+          memoryOutputFormatter.getPositionOfOutputValueProperty(OutputType.LINK, OutputPropertyType.FLOW);
+      final int costPosition = memoryOutputFormatter.getPositionOfOutputValueProperty(
+          OutputType.LINK, OutputPropertyType.LINK_SEGMENT_COST);
+      //final int linkTypePosition = memoryOutputFormatter.getPositionOfOutputValueProperty(
+      //    OutputType.LINK, OutputPropertyType.LINK_SEGMENT_TYPE_NAME);
+      final int downstreamNodeExternalIdPosition = memoryOutputFormatter.getPositionOfOutputKeyProperty(
+          OutputType.LINK, OutputPropertyType.DOWNSTREAM_NODE_EXTERNAL_ID);
+      final int upstreamNodeExternalIdPosition = memoryOutputFormatter.getPositionOfOutputKeyProperty(
+          OutputType.LINK, OutputPropertyType.UPSTREAM_NODE_EXTERNAL_ID);
       
-      // NOTE: when running +- 300 iterations the flows get very close generally, so it appears to be working correctly however,      
-      //TODO: to compare against results of TNTP we need to include generalised cost with distance penalty. This is not yet supported
-      //      in PLANit, so we can;t compare properly. 
-      final MemoryOutputIterator memoryOutputIterator = memoryOutputFormatter.getIterator(mode, timePeriod, iterationIndex, OutputType.LINK);
+      // TODO: when running +- 300 iterations the flows get very close generally, however,
+      //  to compare against results of TNTP we need to include generalised cost with distance penalty.
+      //  This is not yet supported in PLANit, so we can't compare properly.
+      final MemoryOutputIterator memoryOutputIterator =
+          memoryOutputFormatter.getIterator(mode, timePeriod, iterationIndex, OutputType.LINK);
       while (memoryOutputIterator.hasNext()) {
           memoryOutputIterator.next();
           final Object[] results = memoryOutputIterator.getValues();
@@ -141,7 +146,8 @@ public class TntpAssignmentTest {
           final double runCost = (Double) results[costPosition];
                    
           final double standardResultsFlow = resultsMap.get(upstreamNodeExternalId).get(downstreamNodeExternalId)[0]; 
-          final double standardResultsCost = resultsMap.get(upstreamNodeExternalId).get(downstreamNodeExternalId)[1]/60; // from min to h 
+          // from min to h
+          final double standardResultsCost = resultsMap.get(upstreamNodeExternalId).get(downstreamNodeExternalId)[1]/60;
           
           // unable to compare without generalised cost
           assertEquals(runFlow, standardResultsFlow, Double.POSITIVE_INFINITY);

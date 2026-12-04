@@ -90,6 +90,50 @@ After the first line which is a header, all lines have four columns:-
 
 At present only Chicago Sketch has a file of this type.  It is used in the PLANit unit testing.
 
+# Settings files
+
+The TNTP readers' settings can be made from YAML settings files, headed `planitTntpReaderSettings: 1`.
+How the files, their keys and the annotations behind them work is explained in the
+[PLANitUtils technical readme](https://github.com/TrafficPLANit/PLANitUtils/blob/develop/technical_readme.md).
+
+A minimal file:
+
+```yaml
+planitTntpReaderSettings: 1
+inputSource: ChicagoSketch_net.tntp
+network:
+  nodeCoordinateFile: ChicagoSketch_node.tntp
+```
+
+made into settings and used with
+
+```java
+// inputSource: the TNTP file to read; the network and zoning readers both read the network file
+var settings = TntpNetworkReaderSettings.createFromYaml(
+    List.of(SettingsSource.ofFile(Path.of("tntp_reader.yaml"))));
+var reader = TntpNetworkReaderFactory.create(settings);
+```
+
+A relative path in a file is read against the folder of that file. The list can hold several files, applied in
+order, so a later file changes what an earlier one set.
+
+Every key with its description and default, a starting point for a file of your own, is written by
+
+```java
+new TntpNetworkReaderSettings().writeToYamlFile(Path.of("tntp_network_reader.yaml"),
+    SettingsFileContentType.ALL_KEYS, true, true);
+```
+
+with any of these settings classes:
+
+| Reads | Settings class |
+|---|---|
+| the network | `TntpNetworkReaderSettings` |
+| the zoning | `TntpZoningReaderSettings` |
+| the demands | `TntpDemandsReaderSettings` |
+
+Keys without a default, such as `inputSource`, are written commented out, to fill in.
+
 # Single Mode and Time Period
 
 TNTP data does not use modes or time periods.  One dummy mode and one time dummy period are created.  These are internally used where required. 

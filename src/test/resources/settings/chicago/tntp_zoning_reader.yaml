@@ -1,0 +1,3 @@
+# The TNTP zoning reader settings of the Chicago Sketch network: the zones come from the network file
+planitTntpReaderSettings: 1
+inputSource: ../../ChicagoSketch/ChicagoSketch_net.tntp

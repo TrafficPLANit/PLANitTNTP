@@ -22,7 +22,6 @@ import org.goplanit.sdinteraction.smoothing.MSASmoothing;
 import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
 import org.goplanit.tntp.enums.SpeedUnits;
-import org.goplanit.tntp.enums.TimeUnits;
 import org.goplanit.tntp.output.formatter.CSVOutputFormatter;
 import org.goplanit.tntp.project.TntpProject;
 import org.goplanit.utils.args.ArgumentParser;
@@ -130,7 +129,8 @@ public class TntpMain {
 
       //If the user has specified a logging properties file use that, otherwise use the default
       if (loggingPropertiesFileLocation != null) {
-        LOGGER = Logging.createLogger(TntpMain.class, loggingPropertiesFileLocation).orElseThrow(() -> new PlanItException("Unable to create TNTP logger"));
+        LOGGER = Logging.createLogger(TntpMain.class, loggingPropertiesFileLocation)
+            .orElseThrow(() -> new PlanItException("Unable to create TNTP logger"));
       } else {
         LOGGER = Logging.createLogger(TntpMain.class);
       }
@@ -206,7 +206,8 @@ public class TntpMain {
     final boolean isOdOutputActive = (odOutputFilename != null);
     final boolean isOdPathOutputActive = (odPathOutputFilename != null);
 
-    //TODO - The following arrangement of columns is correct for Chicago Sketch and Philadelphia.  For some other cities the arrangement is different.
+    //TODO - The following arrangement of columns is correct for Chicago Sketch and Philadelphia.  For some other cities
+    // the arrangement is different.
     final Map<NetworkFileColumnType, Integer> networkFileColumns = new HashMap<NetworkFileColumnType, Integer>();
     networkFileColumns.put(NetworkFileColumnType.UPSTREAM_NODE_ID, 0);
     networkFileColumns.put(NetworkFileColumnType.DOWNSTREAM_NODE_ID, 1);
@@ -224,17 +225,19 @@ public class TntpMain {
     final TntpProject project = new TntpProject(networkFileLocation, demandFileLocation, nodeCoordinateFileLocation);
     project.getNetworkReaderSettings().setNetworkFileColumns(networkFileColumns);
     project.getNetworkReaderSettings().setSpeedUnits(SpeedUnits.MILES_H);
-    project.getNetworkReaderSettings().setCapacityPeriod(1, TimeUnits.HOURS);   // Chicago-Sketch only - for Philadelphia use days
+    // Chicago-Sketch only - for Philadelphia use days
+    project.getNetworkReaderSettings().setCapacityPeriod(1, Unit.HOUR);
     project.getNetworkReaderSettings().setDefaultMaximumSpeed(defaultMaximumSpeed);
-    project.getNetworkReaderSettings().setFreeFlowTravelTimeUnits(TimeUnits.MINUTES);
+    project.getNetworkReaderSettings().setFreeFlowTravelTimeUnits(Unit.MINUTE);
     project.getNetworkReaderSettings().setLengthUnits(lengthUnits); 
     
     project.getZoningReaderSettings().setNetworkFileLocation(networkFileLocation);
-    project.getDemandsReaderSettings().setTimePeriodDuration(1, TimeUnits.HOURS);
-    project.getDemandsReaderSettings().setStartTimeSinceMidnight(8, TimeUnits.HOURS);
+    project.getDemandsReaderSettings().setTimePeriodDuration(1, Unit.HOUR);
+    project.getDemandsReaderSettings().setStartTimeSinceMidnight(8, Unit.HOUR);
     
     // RAW INPUT START --------------------------------
-    final MacroscopicNetwork macroscopicNetwork = (MacroscopicNetwork) project.createAndRegisterInfrastructureNetwork(MacroscopicNetwork.class.getCanonicalName());
+    final MacroscopicNetwork macroscopicNetwork = (MacroscopicNetwork) project.createAndRegisterInfrastructureNetwork(
+        MacroscopicNetwork.class.getCanonicalName());
     final Zoning zoning = project.createAndRegisterZoning(macroscopicNetwork);
     final Demands demands = project.createAndRegisterDemands(zoning, macroscopicNetwork);
 
@@ -263,14 +266,15 @@ public class TntpMain {
 
     // OUTPUT FORMAT CONFIGURATION - LINKS
     if (isLinkOutputActive) {
-      final LinkOutputTypeConfiguration linkOutputTypeConfiguration = (LinkOutputTypeConfiguration) outputConfiguration.getOutputTypeConfiguration(OutputType.LINK);
+      final LinkOutputTypeConfiguration linkOutputTypeConfiguration =
+          (LinkOutputTypeConfiguration) outputConfiguration.getOutputTypeConfiguration(OutputType.LINK);
       linkOutputTypeConfiguration.addProperty(OutputPropertyType.LINK_SEGMENT_TYPE_NAME);
       linkOutputTypeConfiguration.addProperty(OutputPropertyType.VC_RATIO);
       linkOutputTypeConfiguration.removeProperty(OutputPropertyType.LINK_SEGMENT_ID);
       linkOutputTypeConfiguration.removeProperty(OutputPropertyType.LINK_SEGMENT_EXTERNAL_ID);
-      linkOutputTypeConfiguration.removeProperty(OutputPropertyType.DOWNSTREAM_NODE_LOCATION);
+      linkOutputTypeConfiguration.removeProperty(OutputPropertyType.DOWNSTREAM_NODE_GEOMETRY);
       linkOutputTypeConfiguration.removeProperty(OutputPropertyType.DOWNSTREAM_NODE_ID);
-      linkOutputTypeConfiguration.removeProperty(OutputPropertyType.UPSTREAM_NODE_LOCATION);
+      linkOutputTypeConfiguration.removeProperty(OutputPropertyType.DOWNSTREAM_NODE_GEOMETRY);
       linkOutputTypeConfiguration.removeProperty(OutputPropertyType.UPSTREAM_NODE_ID);
       linkOutputTypeConfiguration.removeProperty(OutputPropertyType.MODE_EXTERNAL_ID);
       linkOutputTypeConfiguration.removeProperty(OutputPropertyType.MODE_ID);
@@ -280,7 +284,8 @@ public class TntpMain {
       linkOutputTypeConfiguration.removeProperty(OutputPropertyType.MAXIMUM_SPEED);
       
       if(adjustCostOutputTimeUnit == true) {
-        linkOutputTypeConfiguration.overrideOutputPropertyUnits(OutputPropertyType.LINK_SEGMENT_COST, outputCostTimeUnit);
+        linkOutputTypeConfiguration.overrideOutputPropertyUnits(
+            OutputPropertyType.LINK_SEGMENT_COST, outputCostTimeUnit);
       }      
     }
     // OUTPUT FORMAT CONFIGURATION - ORIGIN-DESTINATION
@@ -292,7 +297,8 @@ public class TntpMain {
       originDestinationOutputTypeConfiguration.addProperty(OutputPropertyType.DESTINATION_ZONE_ID);
       
       if(adjustCostOutputTimeUnit == true) {
-        originDestinationOutputTypeConfiguration.overrideOutputPropertyUnits(OutputPropertyType.OD_COST, outputCostTimeUnit);
+        originDestinationOutputTypeConfiguration.overrideOutputPropertyUnits(
+            OutputPropertyType.OD_COST, outputCostTimeUnit);
       }       
     }
     // OUTPUT FORMAT CONFIGURATION - PATH

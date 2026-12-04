@@ -1,13 +1,12 @@
 package org.goplanit.tntp.converter.network;
 
 import java.io.File;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Scanner;
+import java.util.*;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.goplanit.converter.BaseReaderImpl;
+import org.goplanit.converter.network.NetworkConverterReaderUtils;
 import org.goplanit.converter.network.NetworkReader;
 import org.goplanit.cost.physical.BprLinkTravelTimeCost;
 import org.goplanit.network.MacroscopicNetwork;
@@ -17,16 +16,18 @@ import org.goplanit.tntp.TntpHeaderConstants;
 import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
 import org.goplanit.tntp.enums.SpeedUnits;
-import org.goplanit.utils.exceptions.PlanItException;
 import org.goplanit.utils.exceptions.PlanItRunTimeException;
-import org.goplanit.utils.geo.PlanitCrsUtils;
-import org.goplanit.utils.geo.PlanitJtsCrsUtils;
 import org.goplanit.utils.geo.PlanitJtsUtils;
+import org.goplanit.utils.graph.directed.EdgeSegmentUtils;
 import org.goplanit.utils.id.IdGroupingToken;
+import org.goplanit.utils.id.IdMapperType;
 import org.goplanit.utils.macroscopic.MacroscopicConstants;
 import org.goplanit.utils.math.Precision;
+import org.goplanit.utils.misc.FileUtils;
 import org.goplanit.utils.misc.LoggingUtils;
 import org.goplanit.utils.misc.Pair;
+import org.goplanit.utils.misc.UriUtils;
+import org.goplanit.utils.misc.UrlUtils;
 import org.goplanit.utils.mode.Mode;
 import org.goplanit.utils.mode.PredefinedModeType;
 import org.goplanit.utils.network.layer.MacroscopicNetworkLayer;
@@ -37,6 +38,8 @@ import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegmentType;
 import org.goplanit.utils.network.layer.physical.Link;
 import org.goplanit.utils.network.layer.physical.LinkSegment;
 import org.goplanit.utils.network.layer.physical.Node;
+import org.goplanit.utils.resource.ResourceUtils;
+import org.goplanit.utils.unit.Unit;
 import org.locationtech.jts.geom.Point;
 
 /**
@@ -71,42 +74,45 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
    * network file (null if default values are being used)
    */
   private Map<LinkSegment, Pair<Double, Double>> bprParametersForLinkSegmentAndMode;    
-  
-  /** Create an estimate for the number of lanes given a certain capacity using {@link #DEFAULT_LANE_CAPACITY_PCUH} and rounding upward 
-   * 
-   * @param capacityPcuH to use
-   * @return number of lanes estimate
+
+  /**
+   * Convert a raw TNTP speed into a speed in km/h units. If no valid value is provided it is assumed we
+   * should use the fallback option to convert to a maximum speed based on free flow travel time.
+   *
+   * @param tntpSpeed to parse
+   * @param freeFlowTravelTimeH to use in case of fallback required
+   * @param link to extract length from if needed
+   * @param roundToWholeNumber flag to choose if result should be rounded to nearest integer value
+   * @return speed in km/h
    */
-  private static int getNumLaneEstimate(double capacityPcuH) {
-    if(capacityPcuH > DEFAULT_LANE_CAPACITY_PCUH) {
-      return (int) Math.ceil(capacityPcuH/(double)DEFAULT_LANE_CAPACITY_PCUH);
+  private double extractPlanitSpeedInKmH(
+          double tntpSpeed, double freeFlowTravelTimeH, MacroscopicLink link, boolean roundToWholeNumber) {
+    double planitSpeedKmH;
+    if (tntpSpeed > Precision.EPSILON_6 && tntpSpeed < Double.POSITIVE_INFINITY) {
+      planitSpeedKmH = tntpSpeed * getSettings().getSpeedUnits().getMultiplier();
+    }else{
+      // no valid input speed, derive from (known) PLANit free flow travel time instead as fallback (so effectively
+      // becomes a max speed)
+      planitSpeedKmH = link.getLengthKm()/freeFlowTravelTimeH;
     }
-    return 1;
+    // round to whole number if desired
+    planitSpeedKmH = roundToWholeNumber ? (int) Math.round(planitSpeedKmH) : planitSpeedKmH;
+    return planitSpeedKmH;
   }
   
   /** Create mode access properties based on provided information
    * 
-   * @param link to extract length from
    * @param mode to use
-   * @param maxSpeedKmH to use in case length is not present
-   * @param freeFlowTravelTime known free flow travel time of link
-   * @return
+   * @param maxSpeedKmH to use
+   * @param criticalSpeedKmH to use
+   * @return created properties
    */
-  private AccessGroupProperties createAccessGroupProperties(Link link, Mode mode, double maxSpeedKmH, double freeFlowTravelTime) {
-    
-    /* mode properties */
-    double freeflowSpeedKmH = maxSpeedKmH;
-    if(Precision.positive(link.getLengthKm()) && Precision.positive(freeFlowTravelTime)){
-      freeflowSpeedKmH = (link.getLengthKm() / freeFlowTravelTime);
-    }       
-    
-    //TODO: Make this configurable -> now we round to the nearest whole number regarding the free flow speed in order to minimise 
-    //      the number of link segment types needed (due to inaccuracy in tntp files, we often get very close free flow speeds but still slightly different
-    //      causing a large number of types to be created.
-    freeflowSpeedKmH = Math.round(freeflowSpeedKmH);
-    
-    final AccessGroupProperties modeAccessProperties = AccessGroupPropertiesFactory.create(freeflowSpeedKmH, freeflowSpeedKmH, mode);
-    modeAccessProperties.setMaximumSpeedKmH(freeflowSpeedKmH);
+  private AccessGroupProperties createAccessGroupProperties(
+          Mode mode, double maxSpeedKmH, double criticalSpeedKmH) {
+
+    final AccessGroupProperties modeAccessProperties =
+        AccessGroupPropertiesFactory.create(maxSpeedKmH, criticalSpeedKmH, mode);
+    modeAccessProperties.setMaximumSpeedKmH(maxSpeedKmH);
     return modeAccessProperties;
   }
 
@@ -118,10 +124,15 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
    * @param externalId externalId to set
    * @return created link segment type
    */
-  private MacroscopicLinkSegmentType createAndRegisterLinkSegmentType(final MacroscopicNetworkLayer networkLayer, double capacityPerLane,
-      final AccessGroupProperties modeAccessProperties, String externalId) {
+  private MacroscopicLinkSegmentType createAndRegisterLinkSegmentType(
+      final MacroscopicNetworkLayer networkLayer,
+      double capacityPerLane,
+      final AccessGroupProperties modeAccessProperties,
+      String externalId) {
+
     MacroscopicLinkSegmentType linkSegmentType;
-    linkSegmentType = networkLayer.getLinkSegmentTypes().getFactory().registerNew(externalId, capacityPerLane, MacroscopicConstants.DEFAULT_MAX_DENSITY_PCU_KM_LANE);
+    linkSegmentType = networkLayer.getLinkSegmentTypes().getFactory().registerNew(
+            externalId, capacityPerLane, MacroscopicConstants.DEFAULT_MAX_DENSITY_PCU_KM_LANE);
     linkSegmentType.setAccessGroupProperties(modeAccessProperties);
     
     /* XML id */
@@ -135,12 +146,36 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
    * initialise the source id trackers, so we can lay indices on the source id as well for quick lookups
    */
   private void initialiseSourceIdTrackers() {
-    initialiseSourceIdMap(Mode.class, Mode::getXmlId); // no source id for TNTP modes, uses XML id of predefined mode instead
+    // no source id for TNTP modes, uses XML id of predefined mode instead
+    initialiseSourceIdMap(Mode.class, Mode::getXmlId);
     initialiseSourceIdMap(Link.class, Link::getExternalId);
     initialiseSourceIdMap(MacroscopicLinkSegment.class, MacroscopicLinkSegment::getExternalId);
     initialiseSourceIdMap(MacroscopicLinkSegmentType.class, MacroscopicLinkSegmentType::getExternalId);
     initialiseSourceIdMap(Node.class, Node::getExternalId);
-  }  
+  }
+
+  /**
+   * Create and register a new node if it does not already exist
+   *
+   * @param network the current physical network
+   * @param nodeSourceId node source id to use
+   * @return the node corresponding to this external ID
+   */
+  private Node collectOrCreatePlanitNode(final MacroscopicNetworkLayer network, final String nodeSourceId) {
+
+    Node node = null;
+    if (getBySourceId(Node.class, nodeSourceId) == null) {
+      node = network.getNodes().getFactory().registerNew();
+      /* XML id */
+      node.setXmlId(nodeSourceId);
+      /* external id */
+      node.setExternalId(nodeSourceId);
+      registerBySourceId(Node.class, node);
+    } else {
+      node = getBySourceId(Node.class, nodeSourceId);
+    }
+    return node;
+  }
   
   /**
    * Create and register a new node if it does not already exist
@@ -149,27 +184,16 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
    * @param cols the columns in the network input file
    * @param networkFileColumn the column in the network file which contains the node external Id
    * @return the node corresponding to this external ID
-   * @throws PlanItException thrown if there is an error registering the node
    */
-  private Node collectOrCreatePlanitNode(final MacroscopicNetworkLayer network, final String[] cols, final NetworkFileColumnType networkFileColumn)
-      throws PlanItException {
+  private Node collectOrCreatePlanitNode(
+      final MacroscopicNetworkLayer network, final String[] cols, final NetworkFileColumnType networkFileColumn){
         
     final String nodeSourceId = cols[getSettings().getNetworkFileColumns().get(networkFileColumn)];
     if ( Long.parseLong(nodeSourceId) > noPhysicalNodes) {
-      throw new PlanItException("Number of nodes is specified as " + noPhysicalNodes + " but found a reference to node " + nodeSourceId);
+      throw new PlanItRunTimeException("Number of nodes is specified as " + noPhysicalNodes + " " +
+          "but found a reference to node " + nodeSourceId);
     }
-    Node node = null;
-    if (getBySourceId(Node.class, nodeSourceId) == null) {      
-      node = network.getNodes().getFactory().registerNew();
-      /* XML id */
-      node.setXmlId(nodeSourceId);    
-      /* external id */
-      node.setExternalId(nodeSourceId);
-      registerBySourceId(Node.class, node);      
-    } else {
-      node = getBySourceId(Node.class, nodeSourceId);
-    }
-    return node;
+    return collectOrCreatePlanitNode(network, nodeSourceId);
   }
 
   /**
@@ -186,17 +210,22 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
    * @return the macroscopic link segment which has been created
    */
   private MacroscopicLinkSegment createAndRegisterLinkSegment(
-      final MacroscopicNetworkLayer networkLayer, final MacroscopicLink link, final long tntpLinkSegmentRowId, boolean directionAb, final String[] cols) {
+      final MacroscopicNetworkLayer networkLayer,
+      final MacroscopicLink link,
+      final long tntpLinkSegmentRowId,
+      boolean directionAb,
+      final String[] cols) {
     
     Map<NetworkFileColumnType, Integer> supportedColumns = getSettings().getNetworkFileColumns();
     SpeedUnits speedUnits = getSettings().getSpeedUnits();
     Mode mode = networkLayer.getFirstSupportedMode();
        
     /* LINK SEGMENT*/
-    final int linkSegmentTypeSourceId = Integer.parseInt(cols[supportedColumns.get(NetworkFileColumnType.LINK_TYPE)]);         
-    final MacroscopicLinkSegment linkSegment = networkLayer.getLinkSegments().getFactory().registerNew(link, directionAb, true);
+    final MacroscopicLinkSegment linkSegment =
+            networkLayer.getLinkSegments().getFactory().registerNew(link, directionAb, true);
     /* XML id */
-    linkSegment.setXmlId(link.getExternalId() + "-" + (directionAb ? "AB" : "BA"));
+    linkSegment.setXmlId(
+        EdgeSegmentUtils.createParentLinkDerivedId(linkSegment, IdMapperType.EXTERNAL_ID));
     /* external id */    
     linkSegment.setExternalId(String.valueOf(tntpLinkSegmentRowId));
     if (linkSegment.getExternalId() != null) {
@@ -204,68 +233,111 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
     }
     
     /* LINK SEGMENT TYPE + number of lanes */
-    {    
+    {
       /* max speed km/h */
       double defaultMaximumSpeed = getSettings().getDefaultMaximumSpeed();
-      double maxSpeedKmH = defaultMaximumSpeed *  speedUnits.getMultiplier();
-      final double speedLimit = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.MAXIMUM_SPEED)]);
-      if (speedLimit > Precision.EPSILON_6 && speedLimit < Double.POSITIVE_INFINITY) {
-        maxSpeedKmH = speedLimit * speedUnits.getMultiplier();
+      double planitMaxSpeedKmH = defaultMaximumSpeed *  speedUnits.getMultiplier();
+
+      /* free flow travel time */
+      double freeFlowTravelTimeH = link.getLengthKm()/planitMaxSpeedKmH;
+      if(supportedColumns.containsKey(NetworkFileColumnType.FREE_FLOW_TRAVEL_TIME)) {
+        double tntpFftt = settings.getFreeFlowTravelTimeUnits().convertTo(
+                Unit.HOUR, Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.FREE_FLOW_TRAVEL_TIME)]));
+        freeFlowTravelTimeH = (tntpFftt > Precision.EPSILON_6 && tntpFftt < Double.POSITIVE_INFINITY) ?
+                tntpFftt : freeFlowTravelTimeH;
+      }
+
+      final double tntpSpeedLimit = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.MAXIMUM_SPEED)]);
+      double tntpCriticalSpeed = tntpSpeedLimit;
+      if(supportedColumns.containsKey(NetworkFileColumnType.CRITICAL_SPEED)) {
+        tntpCriticalSpeed = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.CRITICAL_SPEED)]);
+        if(Precision.greaterEqual(tntpCriticalSpeed, tntpSpeedLimit)){
+          LOGGER.warning(String.format(
+                  "Critical speed (%.2f) >= free speed (%.2f), " +
+                          "verify correctness of entry (node A [%s] - node B [%s])",
+                  tntpCriticalSpeed, tntpSpeedLimit, link.getVertexA().getExternalId(),
+                  link.getVertexB().getExternalId()));
+        }
+      }
+
+      planitMaxSpeedKmH = extractPlanitSpeedInKmH(tntpSpeedLimit, freeFlowTravelTimeH, link, true);
+      double planitCriticalSpeedKmH = extractPlanitSpeedInKmH(
+              tntpCriticalSpeed, freeFlowTravelTimeH, link, true);
+
+      final AccessGroupProperties modeAccessProperties = createAccessGroupProperties(
+          mode, planitMaxSpeedKmH, planitCriticalSpeedKmH);
+
+      /* only when capacity is not combined with number of lanes we need to scale it to capacity per lane, otherwise
+       * not */
+      boolean numLanesShouldScaleCapacity = !supportedColumns.containsKey(NetworkFileColumnType.NUMBER_OF_LANES);
+
+      /* capacity pcu/h/lane, the file's capacity given per the capacity period, scaled to one hour */
+      double capacityPerLane = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.CAPACITY_PER_LANE)])
+          / getSettings().getCapacityPeriod().convertTo(Unit.HOUR);
+
+      /* create per lane capacity estimate */
+      int numLanes = -1;
+      if(numLanesShouldScaleCapacity) {
+        numLanes = NetworkConverterReaderUtils.computeNumLaneEstimate(capacityPerLane);
+        capacityPerLane = capacityPerLane / numLanes;
+      }else{
+        numLanes = Integer.parseInt(cols[supportedColumns.get(NetworkFileColumnType.NUMBER_OF_LANES)]);
       }
       
-      /* free flow travel time */
-      final double freeFlowTravelTimeH = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.FREE_FLOW_TRAVEL_TIME)]) * settings.getFreeFlowTravelTimeUnits().getMultiplier();    
-      
-      /* capacity pcu/h/lane */      
-      double capacityPerHourMultiplier = getSettings().getCapacityPeriodUnits().getMultiplier()/getSettings().getCapacityPeriodDuration();      
-      double capacityPerLane = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.CAPACITY_PER_LANE)]) * capacityPerHourMultiplier;       
-          
-      int numLanes = -1;
-      final AccessGroupProperties modeAccessProperties = createAccessGroupProperties(link, mode, maxSpeedKmH, freeFlowTravelTimeH);    
-      
-      /** Link segment type **/
-      String linkSegmentTypeSourceIdString = String.valueOf(linkSegmentTypeSourceId);
-      MacroscopicLinkSegmentType linkSegmentType = getBySourceId(MacroscopicLinkSegmentType.class, linkSegmentTypeSourceIdString);
-      if (linkSegmentType == null) {
-        
-        /* create per lane capacity estimate */
-        numLanes = getNumLaneEstimate(capacityPerLane);
-        capacityPerLane = capacityPerLane/numLanes;
-              
-        linkSegmentType = createAndRegisterLinkSegmentType(networkLayer, capacityPerLane, modeAccessProperties, linkSegmentTypeSourceIdString);
-        registerBySourceId(MacroscopicLinkSegmentType.class, linkSegmentType);     
-              
-      }else {
-        /* determine if link type is compatible with link segment type as we require capacity per lane to be the same across all usages of a particular type. IF not we must create a new type or use an existing comaptible type */
-        double numLaneEstimateMod = capacityPerLane % linkSegmentType.getExplicitCapacityPerLane();  
-        if(Precision.nonZero(numLaneEstimateMod) || !linkSegmentType.getAccessProperties(mode).isEqualExceptForModes(modeAccessProperties)) {
-          /* cannot be matched to existing (referenced) TNTP link segment type */
-          numLanes = getNumLaneEstimate(capacityPerLane);  
-          double expectedCapacityPerLane = capacityPerLane / numLanes;
-  
+      /* Link segment type */
+      MacroscopicLinkSegmentType linkSegmentType = null;
+      // unique identifier for each link segment type also doubles as (fabricated) external id
+      String linkSegmentTypeSourceId = String.format(
+              "c_%.1f:s_%d:cs_%d", capacityPerLane, (int) planitMaxSpeedKmH, (int) planitCriticalSpeedKmH);
+      String linkSegmentTypeExternalId = "";
+      if(supportedColumns.containsKey(NetworkFileColumnType.LINK_TYPE)) {
+        linkSegmentTypeExternalId = cols[supportedColumns.get(NetworkFileColumnType.LINK_TYPE)];
+      }
+      linkSegmentType = getBySourceId(MacroscopicLinkSegmentType.class, linkSegmentTypeSourceId);
+
+
+
+      if (linkSegmentType != null) {
+        /* make sure that the referenced link type in TNTP definition is compatible with the definition of a link
+         * type in PLANit by verifying the converted capacity per lane equality */
+
+        /* determine if link type is compatible with link segment type as we require capacity per lane to be the
+         * same across all usages of a particular type. If not we must create a new type or use an existing compatible
+         * type */
+        boolean typeAndLinkCapacityIncompatible =
+            Precision.nonZero(capacityPerLane % linkSegmentType.getExplicitCapacityPerLane());
+        if(typeAndLinkCapacityIncompatible
+            || !linkSegmentType.getAccessProperties(mode).isEqualExceptForModes(modeAccessProperties)) {
+          /* cannot be matched to existing (referenced) TNTP link segment type search other candidates */
+          linkSegmentType = null;
+
           /* find first match with equal capacity and mode properties */
+          final var finalCapPerLane = capacityPerLane;
           MacroscopicLinkSegmentType match = networkLayer.getLinkSegmentTypes().toCollection().stream().filter(
-              ls -> Precision.equal(ls.getExplicitCapacityPerLane(), expectedCapacityPerLane)).filter(
-                  ls -> ls.getAccessProperties(mode).isEqualExceptForModes(modeAccessProperties)).findFirst().orElse(null);       
+              ls -> Precision.equal(ls.getExplicitCapacityPerLane(), finalCapPerLane)).filter(
+              ls -> ls.getAccessProperties(mode).isEqualExceptForModes(modeAccessProperties)).findFirst().orElse(null);
           if(match != null) {
             linkSegmentType = match;
-            LOGGER.fine(String.format("TNTP Link %s (nodes %s,%s) with capacity %.2f assigned to alternative type (%s) " +
-                            "[%.2f capacity per lane, %.2f speed limit (km/h)] because TNTP type properties vary across links, this is not allowed in PLANit",
-                link.getExternalId(), link.getVertexA().getExternalId(), link.getVertexB().getExternalId(), capacityPerLane,
-                    match.getXmlId(), match.getExplicitCapacityPerLane(), match.getMaximumSpeedKmH(mode)));
-          }else {
-            /* no match exists, create new type */
-            linkSegmentType = createAndRegisterLinkSegmentType(networkLayer, expectedCapacityPerLane, modeAccessProperties, linkSegmentTypeSourceIdString);
-            LOGGER.warning(String.format("TNTP Link %s (nodes %s,%s) with capacity %.2f remains unmatched, created new " +
-                            "type %s [%.2f capacity per lane, %.2f speed limit (km/h)]",
-                link.getExternalId(), link.getVertexA().getExternalId(), link.getVertexB().getExternalId(), capacityPerLane,
-                    linkSegmentType.getXmlId(), linkSegmentType.getExplicitCapacityPerLane(), linkSegmentType.getMaximumSpeedKmH(mode)));
-          }        
-        }else {
-          /* capacity per lane can be matched, determine number of lanes */
-          numLanes = (int) Math.round(capacityPerLane/linkSegmentType.getExplicitCapacityPerLane());
+            if (LOGGER.getLevel() == Level.FINE) {
+              LOGGER.fine(String.format("TNTP Link %s (nodes %s,%s) with capacity %.2f assigned to alternative type " +
+                      "(%s) [%.2f capacity per lane, %.2f speed limit (km/h)] because TNTP type properties vary " +
+                      "across links, this is not allowed in PLANit",
+                  link.getExternalId(), link.getVertexA().getExternalId(), link.getVertexB().getExternalId(),
+                  capacityPerLane,
+                  match.getXmlId(), match.getExplicitCapacityPerLane(), match.getMaximumSpeedKmH(mode)));
+            }
+          }
         }
-      }    
+      }
+
+      if (linkSegmentType == null) {
+        // we do not register by external id because it is not unique but we want to retain the external id
+        // so we temporarily use our custom external id and then replace it after registration, not pretty but hack fix
+        linkSegmentType = createAndRegisterLinkSegmentType(
+            networkLayer, capacityPerLane, modeAccessProperties, linkSegmentTypeSourceId);
+        registerBySourceId(MacroscopicLinkSegmentType.class, linkSegmentType);
+        linkSegmentType.setExternalId(linkSegmentTypeExternalId);
+      }
       
       linkSegment.setNumberOfLanes(numLanes);
       linkSegment.setLinkSegmentType(linkSegmentType);     
@@ -275,12 +347,51 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
   }
 
   /**
+   * parse the network file using the scanner provided
+   *
+   * @param scanner to use
+   * @param networkLayer the physical network object to be populated from the input data
+   */
+  private void parseTntNetworkFile(Scanner scanner, MacroscopicNetworkLayer networkLayer) {
+    boolean readingMetadata = true;
+    boolean readingLinkData = false;
+    long tntpLinkSegmentRowId = 0;
+
+    while (scanner.hasNextLine()) {
+      final String line = scanner.nextLine().trim();
+      final char firstChar = (line.isEmpty()) ? 'x' : line.charAt(0);
+      final boolean atEndOfMetadata = line.equals(TntpHeaderConstants.END_OF_METADATA_INDICATOR);
+      if (atEndOfMetadata) {
+        readingMetadata = false;
+      }
+      if (readingMetadata) {
+        readNetworkMetadata(line);
+      } else if (!atEndOfMetadata) {
+        if (firstChar == '~') {
+          readingLinkData = true;
+        } else if (readingLinkData) {
+          tntpLinkSegmentRowId++;
+          readLinkData(networkLayer, line, tntpLinkSegmentRowId);
+        }
+      }
+    }
+
+    if (tntpLinkSegmentRowId != noLinks) {
+      final String errorMessage =
+          "Header says " + noLinks + " links but " + tntpLinkSegmentRowId+ " were actually defined.";
+      LOGGER.severe(errorMessage);
+      throw new PlanItRunTimeException(errorMessage);
+    }
+  }
+
+  /**
    * Update the node coordinates from the node coordinate file
    *
-   * @param network the physical network object to be populated from the input data
+   * @param networkLayer the physical network object to be populated from the input data
    * @param nodeCoordinateFile file used
    */
-  private void parseNodeCoordinatesFromFile(final MacroscopicNetworkLayer network, File nodeCoordinateFile) {
+  private void parseNodeCoordinatesFromFile(final MacroscopicNetworkLayer networkLayer, File nodeCoordinateFile) {
+    boolean swapNodeCoords = getSettings().isSwapNodeCoordinates();
     try (Scanner scanner = new Scanner(nodeCoordinateFile)) {
       while (scanner.hasNextLine()) {
         String line = scanner.nextLine().trim();
@@ -290,12 +401,15 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
           final String[] cols = line.split("\\s+");
           final String nodeSourceId = cols[0];
   
-          final Node node = getBySourceId(Node.class, nodeSourceId);
+          Node node = getBySourceId(Node.class, nodeSourceId);
           if(node == null) {
-            LOGGER.severe(String.format("Referenced node %s in TNTP node file not available in PLANit memory model",nodeSourceId));
-            continue;
+            LOGGER.warning(String.format(
+                "Node %s in TNTP node file not used by TNTP links, likely dangling",nodeSourceId));
+            node = collectOrCreatePlanitNode(networkLayer, nodeSourceId);
           }
-          Point nodePosition = PlanitJtsUtils.createPoint(Double.parseDouble(cols[1]), Double.parseDouble(cols[2]));          
+          double xCoord = swapNodeCoords ? Double.parseDouble(cols[2]) : Double.parseDouble(cols[1]);
+          double yCoord = swapNodeCoords ? Double.parseDouble(cols[1]) : Double.parseDouble(cols[2]);
+          Point nodePosition = PlanitJtsUtils.createPoint(xCoord, yCoord);
           node.setPosition(nodePosition);
         }
       }
@@ -309,9 +423,8 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
    * Read network metadata from the top of the network input file
    *
    * @param line the current line in the network input file
-   * @throws Exception thrown if the contents of the header cannot be parsed into an integer
    */
-  private void readNetworkMetadata(final String line) throws Exception {
+  private void readNetworkMetadata(final String line) {
    if (line.startsWith(TntpHeaderConstants.NUMBER_OF_NODES_INDICATOR)) {
       noPhysicalNodes = TntpHeaderConstants.parseFromHeader(line, TntpHeaderConstants.NUMBER_OF_NODES_INDICATOR);
     } else if (line.startsWith(TntpHeaderConstants.NUMBER_OF_LINKS_INDICATOR)) {
@@ -326,54 +439,59 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
    * @param networkLayer the macroscopic networkLayer object to be populated from the input data
    * @param line the current line in the network input file
    * @param tntpLinkSegmentRowId the row Id for the current Tntp link segment (used as external id)
-   * @throws PlanItException thrown if there is an error
    */
-  private void readLinkData(final MacroscopicNetworkLayer networkLayer, final String line, final long tntpLinkSegmentRowId)
-      throws PlanItException {
+  private void readLinkData(
+      final MacroscopicNetworkLayer networkLayer, final String line, final long tntpLinkSegmentRowId) {
     final String[] cols = line.split("\\s+");
     
     Map<NetworkFileColumnType, Integer> supportedColumns = getSettings().getNetworkFileColumns();
     LengthUnits lengthUnits = getSettings().getLengthUnits();
    
     final Node upstreamNode = collectOrCreatePlanitNode(networkLayer, cols, NetworkFileColumnType.UPSTREAM_NODE_ID);
-    final Node downstreamNode = collectOrCreatePlanitNode(networkLayer, cols, NetworkFileColumnType.DOWNSTREAM_NODE_ID);    
-    final double length = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.LENGTH)]) * lengthUnits.getMultiplier();
+    final Node downstreamNode =
+        collectOrCreatePlanitNode(networkLayer, cols, NetworkFileColumnType.DOWNSTREAM_NODE_ID);
+    final double length =
+        Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.LENGTH)]) * lengthUnits.getMultiplier();
     
-    /** LINK **/
+    /* LINK */
     MacroscopicLink link = null;
     var oppositeDirectionSegment = (MacroscopicLinkSegment) downstreamNode.getEdgeSegment(upstreamNode);
     boolean directionAb = true;
     if(oppositeDirectionSegment != null) {
       /* link already exists */
-      if(!Precision.equal(oppositeDirectionSegment.getParentLink().getLengthKm(),length)){
-        LOGGER.warning(String.format("Identified bi-directional TNTP link (node %s,node %s) with unequal lengths depending on direction, split in separate PLANit links",upstreamNode.getExternalId(), downstreamNode.getExternalId()));
+      if(!Precision.equal(oppositeDirectionSegment.getParent().getLengthKm(),length)){
+        LOGGER.warning(String.format("Identified bi-directional TNTP link (node %s,node %s) with unequal " +
+            "lengths depending on direction, split in separate PLANit links",
+            upstreamNode.getExternalId(), downstreamNode.getExternalId()));
       }else {
-        link = oppositeDirectionSegment.getParentLink();
+        link = oppositeDirectionSegment.getParent();
         directionAb = false;
       }
     }
     
     if(link==null) {
-      link = networkLayer.getLinks().getFactory().registerNew(upstreamNode, downstreamNode, length, true /* register on node */);
+      link = networkLayer.getLinks().getFactory().registerNew(
+          upstreamNode, downstreamNode, length, true /* register on node */);
       /* XML id */
       link.setXmlId(link.getId());
       /* External id */
       link.setExternalId(link.getXmlId());
     }
     
-    /** LINK SEGMENT + TYPE **/    
-    final MacroscopicLinkSegment linkSegment = createAndRegisterLinkSegment(networkLayer, link, tntpLinkSegmentRowId, directionAb, cols);
+    /* LINK SEGMENT + TYPE */
+    final MacroscopicLinkSegment linkSegment = createAndRegisterLinkSegment(
+        networkLayer, link, tntpLinkSegmentRowId, directionAb, cols);
   
-    /** MODE PARAMETERS **/
+    /* MODE PARAMETERS */
     double alpha = BprLinkTravelTimeCost.DEFAULT_ALPHA;
     double beta = BprLinkTravelTimeCost.DEFAULT_BETA;
     boolean settingAlpha = false;
-    if (supportedColumns.keySet().contains(NetworkFileColumnType.B)) {
+    if (supportedColumns.containsKey(NetworkFileColumnType.B)) {
       alpha = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.B)]);
       settingAlpha = true;
     }
     boolean settingBeta = false;
-    if (supportedColumns.keySet().contains(NetworkFileColumnType.POWER)) {
+    if (supportedColumns.containsKey(NetworkFileColumnType.POWER)) {
       beta = Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.POWER)]);
       settingBeta = true;
     }
@@ -383,7 +501,7 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
   }
   
   /**
-   * Add BPR parameters for a specified link segmen
+   * Add BPR parameters for a specified link segment
    *
    * @param linkSegment the specified link segment
    * @param alpha the BPR alpha parameter
@@ -392,11 +510,21 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
   private void addBprParametersForLinkSegmentAndMode(final LinkSegment linkSegment, final double alpha,
       final double beta) {
     if (bprParametersForLinkSegmentAndMode == null) {
-      bprParametersForLinkSegmentAndMode = new HashMap<LinkSegment, Pair<Double, Double>>();
+      bprParametersForLinkSegmentAndMode = new HashMap<>();
     }
     final Pair<Double, Double> alphaBeta = Pair.of(alpha, beta);
     bprParametersForLinkSegmentAndMode.put(linkSegment, alphaBeta);
-  }  
+  }
+
+  /**
+   * Initialise CRS based on user settings
+   */
+  private void prepareCoordinateReferenceSystem() {
+    var sourceCrs = settings.getSourceCrs();
+    networkToPopulate.setCoordinateReferenceSystem(sourceCrs);
+    LOGGER.info(String.format("Source CRS set to %s : %s",
+        sourceCrs.getName(), networkToPopulate.getCoordinateReferenceSystem().getName()));
+  }
   
   /**
    * Constructor
@@ -417,15 +545,10 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
   protected TntpNetworkReader(TntpNetworkReaderSettings settings, LayeredNetwork<?, ?> network) {
     this.settings = settings;
     this.networkToPopulate = (MacroscopicNetwork) network;
+    if(!networkToPopulate.hasXmlId()){
+      networkToPopulate.setXmlId(networkToPopulate.getId());
+    }
   }
-
-  public static final int ONE_WAY_AB = 1;
-
-  public static final int ONE_WAY_BA = 2;
-
-  public static final int TWO_WAY = 3;
-
-  public static final int DEFAULT_LANE_CAPACITY_PCUH = 2000;
 
   /**
    * {@inheritDoc}
@@ -439,36 +562,29 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
    * {@inheritDoc}
    */  
   @Override
-  public LayeredNetwork<?, ?> read(){
+  public MacroscopicNetwork read(){
     if(!networkToPopulate.getTransportLayers().isEmpty()) {
       throw new PlanItRunTimeException("Error cannot populate non-empty network");
     }
-    
-    if(getSettings().getCoordinateReferenceSystem()!=null) {
-      var sourceCrs = PlanitCrsUtils.createCoordinateReferenceSystem(settings.getCoordinateReferenceSystem());
-      networkToPopulate.setCoordinateReferenceSystem(sourceCrs);
-    }else {
-      LOGGER.info(String.format("Source CRS not set, assuming cartesian coordinates"));
-      networkToPopulate.setCoordinateReferenceSystem(PlanitJtsCrsUtils.CARTESIANCRS);
-    }
-    LOGGER.info(String.format("Source CRS set to %s : %s", settings.getCoordinateReferenceSystem(), networkToPopulate.getCoordinateReferenceSystem().getName()));
 
     getSettings().logSettings();
+
+    /* crs */
+    prepareCoordinateReferenceSystem();
 
     LOGGER.fine(LoggingUtils.getClassNameWithBrackets(this)+"populating Physical Network");
     
     
     initialiseSourceIdTrackers();
     
-    File networkFile = null;
+    File networkFile = UrlUtils.asLocalPathOrThrow(
+        settings.getInputSource(), "TNTP network file is read from a local file only, not from %s").toFile();
     File nodeCoordinateFile = null;
-    try {
-      networkFile = new File(settings.getNetworkFile()).getCanonicalFile();
-      nodeCoordinateFile = (settings.getNodeCoordinateFile() == null) ? null : new File(settings.getNodeCoordinateFile()).getCanonicalFile();            
-    } catch (final Exception e) {
-      LOGGER.severe(e.getMessage());
-      throw new PlanItRunTimeException("Error in constructing files from network and node file location settings of TNTP",e);
-    }    
+    if(settings.getNodeCoordinateFile() != null){
+      nodeCoordinateFile = UrlUtils.asLocalPathOrThrow(
+          settings.getNodeCoordinateFile(), "TNTP node coordinates are read from a local file only, not from %s")
+          .toFile();
+    }
     
     /* TNTP only has one mode, define it here */
     Mode mode = networkToPopulate.getModes().getFactory().registerNew(PredefinedModeType.CAR);
@@ -477,40 +593,12 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
     /* TNTP only compatible with parsing a single network layer, so create it */
     final MacroscopicNetworkLayer networkLayer = networkToPopulate.getTransportLayers().getFactory().registerNew();
     networkLayer.registerSupportedMode(mode);
-   
-    try (Scanner scanner = new Scanner(networkFile)) {
-      boolean readingMetadata = true;
-      boolean readingLinkData = false;
-      long tntpLinkSegmentRowId = 0;
-
-      while (scanner.hasNextLine()) {
-        final String line = scanner.nextLine().trim();
-        final char firstChar = (line.isEmpty()) ? 'x' : line.charAt(0);
-        final boolean atEndOfMetadata = line.equals(TntpHeaderConstants.END_OF_METADATA_INDICATOR);
-        if (atEndOfMetadata) {
-          readingMetadata = false;
-        }
-        if (readingMetadata) {
-          readNetworkMetadata(line);
-        } else if (!atEndOfMetadata) {
-          if (firstChar == '~') {
-            readingLinkData = true;
-          } else if (readingLinkData) {
-            tntpLinkSegmentRowId++;
-            readLinkData(networkLayer, line, tntpLinkSegmentRowId);
-          }
-        }
-      }
-
-      if (tntpLinkSegmentRowId != noLinks) {
-        final String errorMessage = "Header says " + noLinks + " links but " + tntpLinkSegmentRowId+ " were actually defined.";
-        LOGGER.severe(errorMessage);
-        throw new PlanItRunTimeException(errorMessage);
-      }
-    }catch (final Exception e) {
-      LOGGER.severe(e.getMessage());
-      throw new PlanItRunTimeException("Error when populating physical network in TNTP",e);
+    if(!networkLayer.hasXmlId()){
+      networkLayer.setXmlId(networkLayer.getId());
     }
+
+    // parse network file
+    FileUtils.wrapFileScanner(networkFile, scanner -> parseTntNetworkFile(scanner, networkLayer));
 
     if (nodeCoordinateFile != null) {
       parseNodeCoordinatesFromFile(networkLayer, nodeCoordinateFile);
@@ -518,6 +606,7 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
     
     return networkToPopulate;
   }
+
 
   /**
    * {@inheritDoc}

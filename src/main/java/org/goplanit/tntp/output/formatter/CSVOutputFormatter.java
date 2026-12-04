@@ -1,16 +1,7 @@
 package org.goplanit.tntp.output.formatter;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.SortedSet;
-import java.util.logging.Logger;
-
 import org.apache.commons.csv.CSVPrinter;
+import org.goplanit.output.adapter.BushLinkOutputTypeAdapter;
 import org.goplanit.output.adapter.MacroscopicLinkOutputTypeAdapter;
 import org.goplanit.output.adapter.OutputAdapter;
 import org.goplanit.output.configuration.OutputConfiguration;
@@ -21,11 +12,15 @@ import org.goplanit.output.formatter.CsvFileOutputFormatter;
 import org.goplanit.output.formatter.CsvTextFileOutputFormatter;
 import org.goplanit.output.property.OutputProperty;
 import org.goplanit.utils.exceptions.PlanItException;
+import org.goplanit.utils.exceptions.PlanItRunTimeException;
 import org.goplanit.utils.id.IdGroupingToken;
 import org.goplanit.utils.mode.Mode;
 import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegment;
-import org.goplanit.utils.output.OutputUtils;
 import org.goplanit.utils.time.TimePeriod;
+
+import java.io.IOException;
+import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Output formatter for CSV output, i.e. this class is capable of persisting
@@ -72,11 +67,10 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 	 * @param modes                   Set of modes of travel
 	 * @param timePeriod              current time period
 	 * @param iterationIndex current iteration index
-	 * @throws PlanItException thrown if there is an error
 	 */
   @Override
 	protected void writeLinkResultsForCurrentTimePeriod(final OutputConfiguration outputConfiguration,
-	            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex) throws PlanItException {
+	            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex) {
 
 		final MacroscopicLinkOutputTypeAdapter linkOutputTypeAdapter = 
 		    (MacroscopicLinkOutputTypeAdapter) outputAdapter.getOutputTypeAdapter(outputTypeConfiguration.getOutputType());
@@ -85,18 +79,18 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 		try {
 			for (final Mode mode : modes) {
 			  Optional<Long> layerId = linkOutputTypeAdapter.getInfrastructureLayerIdForMode(mode);
-			  layerId.orElseThrow(() -> new PlanItException("unable to retrieve layer id for mode"));
+			  layerId.orElseThrow(() -> new PlanItRunTimeException("Unable to retrieve layer id for mode"));
 			  
-				for (final MacroscopicLinkSegment linkSegment : linkOutputTypeAdapter.getPhysicalLinkSegments(layerId.get())) {
+				for (final MacroscopicLinkSegment linkSegment : linkOutputTypeAdapter.getLinkSegmentsForLayer(layerId.get())) {
 				  Optional<Boolean> flowPositive = linkOutputTypeAdapter.isFlowPositive(linkSegment, mode);
-				  flowPositive.orElseThrow(() -> new PlanItException("unable to determine if flow is positive for link segment and mode"));
+				  flowPositive.orElseThrow(() -> new PlanItRunTimeException("Unable to determine if flow is positive for link segment and mode"));
 				  
 					if (outputConfiguration.isPersistZeroFlow() || flowPositive.get()) {
-					  final List<Object> rowValues = new ArrayList<Object>();						
+					  final List<Object> rowValues = new ArrayList<>();
 					  for (final OutputProperty outputProperty : outputProperties) {
               rowValues.add(
-                  OutputUtils.formatObject(
-                      linkOutputTypeAdapter.getLinkSegmentOutputPropertyValue(outputProperty, linkSegment, mode, timePeriod).get()));
+                  outputProperty.formatValue(
+                      linkOutputTypeAdapter.getLinkSegmentOutputPropertyValue(outputProperty, linkSegment, mode, timePeriod)));
  						}
 						printer.get(outputTypeConfiguration.getOutputType()).printRecord(rowValues);
 					}
@@ -104,7 +98,7 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 			}
 		} catch (final Exception e) {
       LOGGER.severe(e.getMessage());
-      throw new PlanItException("Error when writing link results for current time period in TNTP",e);
+      throw new PlanItRunTimeException("Error when writing link results for current time period in TNTP",e);
     }
 	}
 
@@ -118,14 +112,15 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 	 * @param modes                   Set of modes of travel
 	 * @param timePeriod              current time period
 	 * @param iterationIndex current iteration index
-	 * @throws PlanItException thrown if there is an error
 	 */
 	@Override
 	protected void writeOdResultsForCurrentTimePeriod(final OutputConfiguration outputConfiguration,
-            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex) throws PlanItException {
-		final PlanItException pe = writeOdResultsForCurrentTimePeriodToCsvPrinter(outputConfiguration, outputTypeConfiguration, currentOutputType, outputAdapter, modes, timePeriod, printer.get(outputTypeConfiguration.getOutputType()));
+            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex) {
+		final PlanItException pe =
+				writeOdResultsForCurrentTimePeriodToCsvPrinter(
+						outputConfiguration, outputTypeConfiguration, currentOutputType, outputAdapter, modes, timePeriod, printer.get(outputTypeConfiguration.getOutputType()));
 		if (pe != null) {
-			throw pe;
+			throw new PlanItRunTimeException(pe);
 		}
 	}
 
@@ -139,14 +134,65 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 	 * @param modes                   Set of modes of travel
 	 * @param timePeriod              current time period
 	 * @param iterationIndex current iteration index
-	 * @throws PlanItException thrown if there is an error
 	 */
 	@Override
 	protected void writePathResultsForCurrentTimePeriod(final OutputConfiguration outputConfiguration,
-	            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex) throws PlanItException {
-		final PlanItException pe = writePathResultsForCurrentTimePeriodToCsvPrinter(outputConfiguration, outputTypeConfiguration, currentOutputType, outputAdapter, modes, timePeriod, printer.get(outputTypeConfiguration.getOutputType()));
+	            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex){
+		final PlanItException pe =
+				writePathResultsForCurrentTimePeriodToCsvPrinter(
+						outputConfiguration,
+						outputTypeConfiguration,
+						currentOutputType,
+						outputAdapter,
+						modes,
+						timePeriod,
+						printer.get(outputTypeConfiguration.getOutputType()));
 		if (pe != null) {
-			throw pe;
+			throw new PlanItRunTimeException(pe);
+		}
+	}
+
+	/**
+	 * Write Bush results for the time period to the CSV file
+	 *
+	 * @param outputConfiguration output configuration
+	 * @param outputTypeConfiguration OutputTypeConfiguration for current  persistence
+	 * @param currentOutputType active OutputTypeEnum of the configuration we are persisting for (can be a SubOutputTypeEnum or an OutputType)
+	 * @param outputAdapter OutputAdapter for current persistence
+	 * @param modes                   Set of modes of travel
+	 * @param timePeriod              current time period
+	 * @param iterationIndex current iteration index
+	 */
+	@Override
+	protected void writeBushResultsForCurrentTimePeriod(
+			final OutputConfiguration outputConfiguration,
+			final OutputTypeConfiguration outputTypeConfiguration,
+			final OutputTypeEnum currentOutputType,
+			final OutputAdapter outputAdapter,
+			final Set<Mode> modes,
+			final TimePeriod timePeriod,
+			final int iterationIndex){
+
+		/* invoke a file per bush, so unlike other formats we call write method multiple times, once per bush */
+		OutputType outputType = (OutputType) currentOutputType;
+		BushLinkOutputTypeAdapter bushLinkOutputTypeAdapter =
+				(BushLinkOutputTypeAdapter) outputAdapter.getOutputTypeAdapter(outputType);
+
+		var bushes = bushLinkOutputTypeAdapter.getBushes();
+		for(var bush : bushes) {
+			final PlanItException pe =
+					writeBushResultsForCurrentTimePeriodToCsvPrinter(
+							outputConfiguration,
+							outputTypeConfiguration,
+							currentOutputType,
+							outputAdapter,
+							modes,
+							timePeriod,
+							bush,
+							printer.get(outputTypeConfiguration.getOutputType()));
+			if (pe != null) {
+				throw new PlanItRunTimeException(pe);
+			}
 		}
 	}
 
@@ -160,11 +206,16 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 	 * @param modes                   Set of modes of travel
 	 * @param timePeriod              current time period
 	 * @param iterationIndex current iteration index
-	 * @throws PlanItException thrown if there is an error
 	 */
 	@Override
-     protected void writeGeneralResultsForCurrentTimePeriod(final OutputConfiguration outputConfiguration,
-	            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex) throws PlanItException {
+  protected void writeGeneralResultsForCurrentTimePeriod(
+			final OutputConfiguration outputConfiguration,
+			final OutputTypeConfiguration outputTypeConfiguration,
+			final OutputTypeEnum currentOutputType,
+			final OutputAdapter outputAdapter,
+			final Set<Mode> modes,
+			final TimePeriod timePeriod,
+			final int iterationIndex) {
 	  LOGGER.info("CSV Output for OutputType GENERAL has not been implemented yet.");
 	}
 
@@ -178,11 +229,10 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 	 * @param modes                   Set of modes of travel
 	 * @param timePeriod              current time period
 	 * @param iterationIndex current iteration index
-	 * @throws PlanItException thrown if there is an error
 	 */
 	@Override
 	protected void writeSimulationResultsForCurrentTimePeriod(final OutputConfiguration outputConfiguration,
-	            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex) throws PlanItException {
+	            final OutputTypeConfiguration outputTypeConfiguration, final OutputTypeEnum currentOutputType, final OutputAdapter outputAdapter, final Set<Mode> modes, final TimePeriod timePeriod, final int iterationIndex) {
 	  LOGGER.info("CSV Output for OutputType SIMULATION has not been implemented yet.");
 	}
 
@@ -205,46 +255,50 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 	 *
 	 * @param outputConfiguration OutputConfiguration of the assignment
 	 * @param outputAdapter the outputAdapter
-	 * @throws PlanItException thrown if the the output file cannot be closed
+	 * @param timePeriod the last time period used before simulation ended
+	 * @param iterationIndex the last iteration index of the last time period used before the simulation eneded
 	 */
 	@Override
-	public void finaliseAfterSimulation(final OutputConfiguration outputConfiguration, OutputAdapter outputAdapter) throws PlanItException {
+	public void finaliseAfterSimulation(
+					final OutputConfiguration outputConfiguration, OutputAdapter outputAdapter, TimePeriod timePeriod, int iterationIndex) {
 		try {
 		    for(final OutputType outputType : outputConfiguration.getActivatedOutputTypes()) {
 	            printer.get(outputType).close();
 		    }
 		} catch (final IOException e) {
       LOGGER.severe(e.getMessage());
-      throw new PlanItException("Error when finalising after simulation in TNTP",e);
+      throw new PlanItRunTimeException("Error when finalising after simulation in TNTP",e);
 		}
 	}
 
 	/**
 	 * Open output CSV file for specified output type configuration.
-	 *
 	 * This method also creates the output file directory if it does not already
 	 * exist.
 	 *
 	 * @param outputConfiguration OutputConfiguration of the assignment
-	 * @throws PlanItException thrown if output file or directory cannot be opened
 	 */
 	@Override
-	public void initialiseBeforeSimulation(final OutputConfiguration outputConfiguration, final long runId) throws PlanItException {
+	public void initialiseBeforeSimulation(final OutputConfiguration outputConfiguration, final long runId){
 		try {
 		    for(final OutputType outputType : outputConfiguration.getActivatedOutputTypes()) {
 	            if (!csvFileNameMap.containsKey(outputType)) {
-	                final String csvFileName = generateAbsoluteOutputFileName(csvOutputDirectory, csvNameRoot, csvNameExtension, null, outputType, runId);
+	                final String csvFileName = generateAbsoluteCsvFileName(
+							csvOutputDirectory, csvNameRoot, csvNameExtension, null, outputType, runId);
 	                addCsvFileNamePerOutputType(outputType, csvFileName);
 	            }
 
 	            //In CSVOutputFormatter we can only have one CSV file per output type
 	            final String csvFileName = csvFileNameMap.get(outputType).get(0);
-	            final CSVPrinter csvPrinter = openCsvFileAndWriteHeaders(outputConfiguration.getOutputTypeConfiguration(outputType), csvFileName);
+	            final CSVPrinter csvPrinter = createCsvPrinter(csvFileName);
+							// create the header (first line) of the file
+							csvPrinter.printRecord(
+									generateCsvHeader(outputConfiguration.getOutputTypeConfiguration(outputType)));
 	            printer.put(outputType, csvPrinter);
 		    }
 		} catch (final Exception e) {
       LOGGER.severe(e.getMessage());
-      throw new PlanItException("Error when initialising before simulation in TNTP",e);
+      throw new PlanItRunTimeException("Error when initialising before simulation in TNTP",e);
     }
 	}
 
@@ -291,7 +345,6 @@ public class CSVOutputFormatter extends CsvFileOutputFormatter implements CsvTex
 
 	/**
 	 * Flag to indicate whether an implementation can handle multiple iterations
-	 *
 	 * If this returns false, acts as though OutputConfiguration.setPersistOnlyFinalIteration() is set to true
 	 *
 	 * @return flag to indicate whether the OutputFormatter can handle multiple iterations
