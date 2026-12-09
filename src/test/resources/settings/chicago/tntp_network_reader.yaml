@@ -5,7 +5,7 @@ inputSource: ../../ChicagoSketch/ChicagoSketch_net.tntp
 network:
   nodeCoordinateFile: ../../ChicagoSketch/ChicagoSketch_node.tntp
   sourceCrs: EPSG:26971
-  speedUnits: MILES_H
-  lengthUnits: MILES
+  speedUnits: {distance: MILE, time: HOUR}
+  lengthUnits: MILE
   freeFlowTravelTimeUnits: MINUTE
   defaultMaximumSpeed: 25

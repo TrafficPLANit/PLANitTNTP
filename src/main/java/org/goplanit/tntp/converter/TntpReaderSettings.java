@@ -22,7 +22,7 @@ import org.goplanit.utils.settings.annotations.SettingsWrite;
  * inputSource: ChicagoSketch_net.tntp
  * network:
  *   nodeCoordinateFile: ChicagoSketch_node.tntp
- *   speedUnits: MILES_H
+ *   speedUnits: {distance: MILE, time: HOUR}
  * </pre>
  * <p>
  * It exists to give the readers' settings that header and the one layout their files follow

@@ -13,9 +13,7 @@ import org.goplanit.network.MacroscopicNetwork;
 import org.goplanit.network.LayeredNetwork;
 import org.goplanit.network.layer.macroscopic.AccessGroupPropertiesFactory;
 import org.goplanit.tntp.TntpHeaderConstants;
-import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
-import org.goplanit.tntp.enums.SpeedUnits;
 import org.goplanit.utils.exceptions.PlanItRunTimeException;
 import org.goplanit.utils.geo.PlanitJtsUtils;
 import org.goplanit.utils.graph.directed.EdgeSegmentUtils;
@@ -39,6 +37,8 @@ import org.goplanit.utils.network.layer.physical.Link;
 import org.goplanit.utils.network.layer.physical.LinkSegment;
 import org.goplanit.utils.network.layer.physical.Node;
 import org.goplanit.utils.resource.ResourceUtils;
+import org.goplanit.utils.unit.DistanceUnit;
+import org.goplanit.utils.unit.SpeedUnit;
 import org.goplanit.utils.unit.Unit;
 import org.locationtech.jts.geom.Point;
 
@@ -89,7 +89,7 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
           double tntpSpeed, double freeFlowTravelTimeH, MacroscopicLink link, boolean roundToWholeNumber) {
     double planitSpeedKmH;
     if (tntpSpeed > Precision.EPSILON_6 && tntpSpeed < Double.POSITIVE_INFINITY) {
-      planitSpeedKmH = tntpSpeed * getSettings().getSpeedUnits().getMultiplier();
+      planitSpeedKmH = getSettings().getSpeedUnits().convertTo(Unit.KM_HOUR, tntpSpeed);
     }else{
       // no valid input speed, derive from (known) PLANit free flow travel time instead as fallback (so effectively
       // becomes a max speed)
@@ -217,7 +217,7 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
       final String[] cols) {
     
     Map<NetworkFileColumnType, Integer> supportedColumns = getSettings().getNetworkFileColumns();
-    SpeedUnits speedUnits = getSettings().getSpeedUnits();
+    SpeedUnit speedUnits = getSettings().getSpeedUnits();
     Mode mode = networkLayer.getFirstSupportedMode();
        
     /* LINK SEGMENT*/
@@ -236,7 +236,7 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
     {
       /* max speed km/h */
       double defaultMaximumSpeed = getSettings().getDefaultMaximumSpeed();
-      double planitMaxSpeedKmH = defaultMaximumSpeed *  speedUnits.getMultiplier();
+      double planitMaxSpeedKmH = speedUnits.convertTo(Unit.KM_HOUR, defaultMaximumSpeed);
 
       /* free flow travel time */
       double freeFlowTravelTimeH = link.getLengthKm()/planitMaxSpeedKmH;
@@ -445,13 +445,13 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
     final String[] cols = line.split("\\s+");
     
     Map<NetworkFileColumnType, Integer> supportedColumns = getSettings().getNetworkFileColumns();
-    LengthUnits lengthUnits = getSettings().getLengthUnits();
+    DistanceUnit lengthUnits = getSettings().getLengthUnits();
    
     final Node upstreamNode = collectOrCreatePlanitNode(networkLayer, cols, NetworkFileColumnType.UPSTREAM_NODE_ID);
     final Node downstreamNode =
         collectOrCreatePlanitNode(networkLayer, cols, NetworkFileColumnType.DOWNSTREAM_NODE_ID);
-    final double length =
-        Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.LENGTH)]) * lengthUnits.getMultiplier();
+    final double length = lengthUnits.convertTo(
+        Unit.KM, Double.parseDouble(cols[supportedColumns.get(NetworkFileColumnType.LENGTH)]));
     
     /* LINK */
     MacroscopicLink link = null;

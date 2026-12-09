@@ -24,9 +24,7 @@ import org.goplanit.tntp.converter.network.TntpNetworkReaderSettings;
 import org.goplanit.tntp.converter.zoning.TntpZoningReader;
 import org.goplanit.tntp.converter.zoning.TntpZoningReaderFactory;
 import org.goplanit.tntp.converter.zoning.TntpZoningReaderSettings;
-import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
-import org.goplanit.tntp.enums.SpeedUnits;
 import org.goplanit.utils.geo.PlanitCrsUtils;
 import org.goplanit.utils.geo.PlanitJtsCrsUtils;
 import org.goplanit.utils.id.IdGenerator;
@@ -34,6 +32,7 @@ import org.goplanit.utils.id.IdGroupingToken;
 import org.goplanit.utils.locale.CountryNames;
 import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegment;
 import org.goplanit.utils.settings.SettingsSource;
+import org.goplanit.utils.unit.SpeedUnit;
 import org.goplanit.utils.unit.Unit;
 import org.goplanit.utils.unit.UnitGroup;
 import org.junit.jupiter.api.*;
@@ -131,8 +130,8 @@ public class TntpConversionTests {
     
     /* reader configuration */
     tntpReader.getSettings().setNetworkFileColumns(networkFileColumns);
-    tntpReader.getSettings().setSpeedUnits(SpeedUnits.MILES_H);
-    tntpReader.getSettings().setLengthUnits(LengthUnits.MILES);
+    tntpReader.getSettings().setSpeedUnits(SpeedUnit.of(Unit.MILE, Unit.HOUR));
+    tntpReader.getSettings().setLengthUnits(Unit.MILE);
     tntpReader.getSettings().setCapacityPeriod(1, Unit.HOUR);
     tntpReader.getSettings().setFreeFlowTravelTimeUnits(Unit.MINUTE);
     tntpReader.getSettings().setDefaultMaximumSpeed(defaultMaxSpeedMpH);    
@@ -170,8 +169,8 @@ public class TntpConversionTests {
     
     /* reader configuration */
     tntpReader.getSettings().setNetworkFileColumns(networkFileColumns);
-    tntpReader.getSettings().setSpeedUnits(SpeedUnits.MILES_H);
-    tntpReader.getSettings().setLengthUnits(LengthUnits.MILES);
+    tntpReader.getSettings().setSpeedUnits(SpeedUnit.of(Unit.MILE, Unit.HOUR));
+    tntpReader.getSettings().setLengthUnits(Unit.MILE);
     tntpReader.getSettings().setCapacityPeriod(1, Unit.HOUR);
     tntpReader.getSettings().setFreeFlowTravelTimeUnits(Unit.MINUTE);
     tntpReader.getSettings().setDefaultMaximumSpeed(defaultMaxSpeedMpH);    
@@ -208,8 +207,8 @@ public class TntpConversionTests {
 
     /* reader configuration */
     tntpReader.getSettings().setNetworkFileColumns(networkFileColumns);
-    tntpReader.getSettings().setSpeedUnits(SpeedUnits.KM_H);
-    tntpReader.getSettings().setLengthUnits(LengthUnits.KM);
+    tntpReader.getSettings().setSpeedUnits(SpeedUnit.of(Unit.KM, Unit.HOUR));
+    tntpReader.getSettings().setLengthUnits(Unit.KM);
     tntpReader.getSettings().setCapacityPeriod(1, Unit.HOUR);
     tntpReader.getSettings().setFreeFlowTravelTimeUnits(Unit.MINUTE);
     tntpReader.getSettings().setDefaultMaximumSpeed(defaultMaxSpeedMpH);

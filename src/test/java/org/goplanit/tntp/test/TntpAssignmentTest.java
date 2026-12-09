@@ -13,9 +13,8 @@ import org.goplanit.network.MacroscopicNetwork;
 import org.goplanit.output.enums.OutputType;
 import org.goplanit.output.formatter.MemoryOutputIterator;
 import org.goplanit.output.property.OutputPropertyType;
-import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
-import org.goplanit.tntp.enums.SpeedUnits;
+import org.goplanit.utils.unit.SpeedUnit;
 import org.goplanit.utils.unit.Unit;
 import org.goplanit.tntp.input.TntpInputBuilder;
 import org.goplanit.tntp.test.utils.TntpTestHelper;
@@ -94,8 +93,8 @@ public class TntpAssignmentTest {
       networkFileColumns.put(NetworkFileColumnType.LINK_TYPE, 9);
       tntp.getNetworkReaderSettings().setNetworkFileColumns(networkFileColumns);
       
-      tntp.getNetworkReaderSettings().setSpeedUnits( SpeedUnits.MILES_H);
-      tntp.getNetworkReaderSettings().setLengthUnits(LengthUnits.MILES);
+      tntp.getNetworkReaderSettings().setSpeedUnits(SpeedUnit.of(Unit.MILE, Unit.HOUR));
+      tntp.getNetworkReaderSettings().setLengthUnits(Unit.MILE);
       tntp.getNetworkReaderSettings().setFreeFlowTravelTimeUnits(Unit.MINUTE);
       tntp.getNetworkReaderSettings().setCapacityPeriod(1, Unit.HOUR);
       tntp.getNetworkReaderSettings().setDefaultMaximumSpeed(DEFAULT_MAX_SPEED_MPH);

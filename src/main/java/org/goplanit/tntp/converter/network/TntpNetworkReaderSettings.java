@@ -49,7 +49,7 @@ public class TntpNetworkReaderSettings extends TntpNetworkReaderYamlKeyedSetting
    * planitTntpReaderSettings: 1
    * inputSource: ChicagoSketch_net.tntp
    * network:
-   *   speedUnits: MILES_H
+   *   speedUnits: {distance: MILE, time: HOUR}
    * </pre>
    * <p>
    * The sources apply in order, a later one winning for a replacing key.

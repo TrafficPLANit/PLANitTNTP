@@ -190,7 +190,7 @@ public class TntpSettingsFilesTest {
   public void networkKeyRefusedByTheZoningReader() {
     var problem = SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.UNKNOWN_KEY,
         () -> TntpZoningReaderSettings.createFromYaml(
-            List.of(SettingsSource.ofText(READER_HEADER + "zoning:\n  speedUnits: MILES_H\n"))));
+            List.of(SettingsSource.ofText(READER_HEADER + "zoning:\n  speedUnits: {distance: MILE, time: HOUR}\n"))));
     assertEquals("zoning.speedUnits", problem.getSubject());
   }
 
@@ -199,7 +199,7 @@ public class TntpSettingsFilesTest {
   public void networkSectionRefusedByTheDemandsReader() {
     var problem = SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.UNKNOWN_KEY,
         () -> TntpDemandsReaderSettings.createFromYaml(
-            List.of(SettingsSource.ofText(READER_HEADER + "network:\n  speedUnits: MILES_H\n"))));
+            List.of(SettingsSource.ofText(READER_HEADER + "network:\n  speedUnits: {distance: MILE, time: HOUR}\n"))));
     assertEquals("network", problem.getSubject());
   }
 

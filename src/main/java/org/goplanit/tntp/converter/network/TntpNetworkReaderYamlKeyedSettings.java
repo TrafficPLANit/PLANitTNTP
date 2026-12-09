@@ -8,16 +8,16 @@ import java.util.logging.Logger;
 
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.goplanit.tntp.converter.TntpReaderSettings;
-import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
-import org.goplanit.tntp.enums.SpeedUnits;
 import org.goplanit.utils.geo.PlanitCrsUtils;
 import org.goplanit.utils.geo.PlanitJtsCrsUtils;
 import org.goplanit.utils.misc.LoggingUtils;
 import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
 import org.goplanit.utils.settings.annotations.SettingsRead;
 import org.goplanit.utils.settings.annotations.SettingsWrite;
+import org.goplanit.utils.unit.DistanceUnit;
 import org.goplanit.utils.unit.DurationWithUnit;
+import org.goplanit.utils.unit.SpeedUnit;
 import org.goplanit.utils.unit.TimeUnit;
 import org.goplanit.utils.unit.Unit;
 
@@ -34,8 +34,8 @@ import org.goplanit.utils.unit.Unit;
  * network:
  *   nodeCoordinateFile: ChicagoSketch_node.tntp
  *   sourceCrs: EPSG:26971
- *   speedUnits: MILES_H
- *   lengthUnits: MILES
+ *   speedUnits: {distance: MILE, time: HOUR}
+ *   lengthUnits: MILE
  *   freeFlowTravelTimeUnits: MINUTE
  * </pre>
  * <p>
@@ -63,10 +63,10 @@ public abstract class TntpNetworkReaderYamlKeyedSettings extends TntpReaderSetti
   private Map<NetworkFileColumnType, Integer> networkFileColumns = DEFAULT_NETWORK_FILE_COLUMNS;
 
   /** the unit of the speeds of the network file */
-  private SpeedUnits speedUnits = DEFAULT_SPEED_UNITS;
+  private SpeedUnit speedUnits = DEFAULT_SPEED_UNITS;
 
   /** the unit of the lengths of the network file */
-  private LengthUnits lengthUnits = DEFAULT_LENGTH_UNITS;
+  private DistanceUnit lengthUnits = DEFAULT_LENGTH_UNITS;
 
   /** the unit of the free flow travel times of the network file */
   private TimeUnit freeFlowTravelTimeUnits = DEFAULT_FREE_FLOW_TRAVEL_TIME_UNITS;
@@ -110,10 +110,10 @@ public abstract class TntpNetworkReaderYamlKeyedSettings extends TntpReaderSetti
   }
 
   /** the default unit of the speeds of the network file */
-  public static final SpeedUnits DEFAULT_SPEED_UNITS = SpeedUnits.KM_H;
+  public static final SpeedUnit DEFAULT_SPEED_UNITS = SpeedUnit.of(Unit.KM, Unit.HOUR);
 
   /** the default unit of the lengths of the network file */
-  public static final LengthUnits DEFAULT_LENGTH_UNITS = LengthUnits.KM;
+  public static final DistanceUnit DEFAULT_LENGTH_UNITS = Unit.KM;
 
   /** the default unit of the free flow travel times of the network file */
   public static final TimeUnit DEFAULT_FREE_FLOW_TRAVEL_TIME_UNITS = Unit.HOUR;
@@ -217,7 +217,7 @@ public abstract class TntpNetworkReaderYamlKeyedSettings extends TntpReaderSetti
    * @return the unit
    */
   @SettingsRead(key = "speedUnits")
-  public SpeedUnits getSpeedUnits() {
+  public SpeedUnit getSpeedUnits() {
     return speedUnits;
   }
 
@@ -227,8 +227,9 @@ public abstract class TntpNetworkReaderYamlKeyedSettings extends TntpReaderSetti
    * @param speedUnits the unit
    */
   @SettingsWrite(key = "speedUnits", level = SettingsKeyLevel.STANDARD,
-      description = "The unit of the speeds of the network file")
-  public void setSpeedUnits(SpeedUnits speedUnits) {
+      description = "The unit of the speeds of the network file, by its distance unit, KM, METER, MILE, FOOT or "
+          + "NAUTICAL_MILE, and the time unit it is per, HOUR, MINUTE, SECOND or MILLISECOND")
+  public void setSpeedUnits(SpeedUnit speedUnits) {
     this.speedUnits = speedUnits;
   }
 
@@ -238,7 +239,7 @@ public abstract class TntpNetworkReaderYamlKeyedSettings extends TntpReaderSetti
    * @return the unit
    */
   @SettingsRead(key = "lengthUnits")
-  public LengthUnits getLengthUnits() {
+  public DistanceUnit getLengthUnits() {
     return lengthUnits;
   }
 
@@ -248,8 +249,8 @@ public abstract class TntpNetworkReaderYamlKeyedSettings extends TntpReaderSetti
    * @param lengthUnits the unit
    */
   @SettingsWrite(key = "lengthUnits", level = SettingsKeyLevel.STANDARD,
-      description = "The unit of the lengths of the network file")
-  public void setLengthUnits(LengthUnits lengthUnits) {
+      description = "The unit of the lengths of the network file: KM, METER, MILE, FOOT or NAUTICAL_MILE")
+  public void setLengthUnits(DistanceUnit lengthUnits) {
     this.lengthUnits = lengthUnits;
   }
 

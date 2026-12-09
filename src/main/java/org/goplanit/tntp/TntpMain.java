@@ -19,13 +19,13 @@ import org.goplanit.output.enums.OutputType;
 import org.goplanit.output.enums.PathOutputIdentificationType;
 import org.goplanit.output.property.OutputPropertyType;
 import org.goplanit.sdinteraction.smoothing.MSASmoothing;
-import org.goplanit.tntp.enums.LengthUnits;
 import org.goplanit.tntp.enums.NetworkFileColumnType;
-import org.goplanit.tntp.enums.SpeedUnits;
 import org.goplanit.tntp.output.formatter.CSVOutputFormatter;
 import org.goplanit.tntp.project.TntpProject;
 import org.goplanit.utils.args.ArgumentParser;
 import org.goplanit.utils.exceptions.PlanItException;
+import org.goplanit.utils.unit.DistanceUnit;
+import org.goplanit.utils.unit.SpeedUnit;
 import org.goplanit.utils.unit.Unit;
 import org.goplanit.zoning.Zoning;
 
@@ -220,11 +220,11 @@ public class TntpMain {
     networkFileColumns.put(NetworkFileColumnType.TOLL, 8);
     networkFileColumns.put(NetworkFileColumnType.LINK_TYPE, 9);
 
-    final LengthUnits lengthUnits = LengthUnits.MILES; // Both Chicago-Sketch and Philadelphia use miles
+    final DistanceUnit lengthUnits = Unit.MILE; // Both Chicago-Sketch and Philadelphia use miles
 
     final TntpProject project = new TntpProject(networkFileLocation, demandFileLocation, nodeCoordinateFileLocation);
     project.getNetworkReaderSettings().setNetworkFileColumns(networkFileColumns);
-    project.getNetworkReaderSettings().setSpeedUnits(SpeedUnits.MILES_H);
+    project.getNetworkReaderSettings().setSpeedUnits(SpeedUnit.of(Unit.MILE, Unit.HOUR));
     // Chicago-Sketch only - for Philadelphia use days
     project.getNetworkReaderSettings().setCapacityPeriod(1, Unit.HOUR);
     project.getNetworkReaderSettings().setDefaultMaximumSpeed(defaultMaximumSpeed);

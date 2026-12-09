@@ -7,6 +7,7 @@ import org.goplanit.tntp.converter.network.TntpNetworkReaderSettings;
 import org.goplanit.tntp.converter.zoning.TntpZoningReaderSettings;
 import org.goplanit.utils.settings.DurationWithUnitSettingsConverter;
 import org.goplanit.utils.settings.SettingsSchema;
+import org.goplanit.utils.settings.SpeedUnitSettingsConverter;
 
 /**
  * The layout of the TNTP reader settings sources: the input source at the top level, then the section of the reader's
@@ -18,7 +19,7 @@ import org.goplanit.utils.settings.SettingsSchema;
  * planitTntpReaderSettings: 1
  * inputSource: ChicagoSketch_net.tntp
  * network:
- *   speedUnits: MILES_H
+ *   speedUnits: {distance: MILE, time: HOUR}
  *
  * planitTntpReaderSettings: 1
  * inputSource: ChicagoSketch_trips.tntp
@@ -42,6 +43,7 @@ public final class TntpReaderSettingsSchema {
   }
 
   /** the schema of every TNTP reader settings source */
-  public static final SettingsSchema SCHEMA = new SettingsSchema(List.of(new DurationWithUnitSettingsConverter()),
+  public static final SettingsSchema SCHEMA = new SettingsSchema(
+      List.of(new DurationWithUnitSettingsConverter(), new SpeedUnitSettingsConverter()),
       TntpNetworkReaderSettings.class, TntpZoningReaderSettings.class, TntpDemandsReaderSettings.class);
 }
