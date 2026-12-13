@@ -1,6 +1,5 @@
 package org.goplanit.tntp.converter.zoning;
 
-import java.io.File;
 import java.util.Scanner;
 import java.util.logging.Logger;
 
@@ -9,23 +8,23 @@ import org.goplanit.converter.network.NetworkReader;
 import org.goplanit.converter.zoning.ZoningReader;
 import org.goplanit.network.MacroscopicNetwork;
 import org.goplanit.tntp.TntpHeaderConstants;
-import org.goplanit.utils.exceptions.PlanItException;
 import org.goplanit.utils.exceptions.PlanItRunTimeException;
-import org.goplanit.utils.id.IdGenerator;
 import org.goplanit.utils.misc.LoggingUtils;
+import org.goplanit.utils.misc.UrlUtils;
 import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegment;
 import org.goplanit.utils.network.layer.physical.Node;
-import org.goplanit.utils.zoning.Connectoid;
+import org.goplanit.utils.zoning.connectoid.Connectoid;
 import org.goplanit.utils.zoning.OdZone;
 import org.goplanit.utils.zoning.Zone;
+import org.goplanit.utils.zoning.connectoid.ZoneConnectoidType;
 import org.goplanit.zoning.Zoning;
 
 /**
- * Zoning reader component for TNTP data format. Note that zones are implicitly defined with a single connector in this format, meaning
- * that the first X entries of the links in the network file represent the connector links to X zones (in metadata). to still accomodate
- * this in PLANit, we treat the connector links as physical links (as often they are given a physical capacity in TNTP), and in front of it
- * create a connectoid with a zero length connectoid segment. This also requires one to use a fixed cost connectoid setup since the connectoid
- * has no length in TNTP.
+ * Zoning reader for the TNTP data format. TNTP defines zones implicitly, each with a single connector: the first X
+ * links in the network file are the connector links to the X zones (in the metadata). To fit this in PLANit, this
+ * reader treats the connector links as physical links, as TNTP often gives them a physical capacity, and creates a
+ * connectoid with a zero length connectoid segment in front of each. As the connectoid has no length in TNTP, a fixed
+ * cost connectoid setup is needed.
  * 
  * @author gman, markr
  *
@@ -49,7 +48,96 @@ public class TntpZoningReader extends BaseReaderImpl<Zoning> implements ZoningRe
   private final NetworkReader referenceNetworkReader;
   
   /** the zoning to populate */
-  private Zoning zoningToPopulate;  
+  private Zoning zoningToPopulate;
+
+  /** Validate settings and log found issue
+   *
+   * @return true when ok, false otherwise
+   */
+  private boolean validateSettings() {
+    if(settings.getInputSource()==null) {
+      LOGGER.severe("TNTP network file location is not provided, unable to create zoning");
+      return false;
+    }
+    if(referenceNetwork==null || referenceNetwork.getTransportLayers().isEmpty()) {
+      LOGGER.severe("PLANit network is not provided or empty, unable to create zoning");
+      return false;
+    }
+    if(zoningToPopulate==null) {
+      LOGGER.severe("PLANit zoning instance is not available to populate with TNTP zoning " +
+          "information, unable to create zoning");
+      return false;
+    }
+    if(zoningToPopulate.getCoordinateReferenceSystem() == null){
+      var networkCrs = referenceNetwork.getCoordinateReferenceSystem();
+      if(networkCrs == null){
+        LOGGER.severe("Zoning instance to populate and related network are expected to be " +
+            "initialised with a valid coordinate reference system");
+        return false;
+      }
+      LOGGER.info(String.format("Zoning instance's expected coordinate reference system synced" +
+          " to network coordinate reference system: %s",networkCrs.getName()));
+      zoningToPopulate.setCoordinateReferenceSystem(networkCrs);
+    }
+    return true;
+  }
+
+  /**
+   * initialise the source id trackers and populate them for the network references,
+   * so we can lay indices on the source id as well for quick lookups
+   *
+   */
+  private void initialiseParentNetworkSourceIdTrackers() {
+    initialiseSourceIdMap(Node.class, Node::getExternalId);
+    referenceNetwork.getTransportLayers().forEach(
+        layer -> getSourceIdContainer(Node.class).addAll(layer.getNodes()));
+    initialiseSourceIdMap(MacroscopicLinkSegment.class, MacroscopicLinkSegment::getExternalId);
+    referenceNetwork.getTransportLayers().forEach(
+        layer -> getSourceIdContainer(MacroscopicLinkSegment.class).addAll(layer.getLinkSegments()));
+  }
+
+  /**
+   * initialise the source id trackers for the to be populated zoning entities, so we can lay indices on the XML
+   * id as well for quick lookups
+   */
+  private void initialiseSourceIdTrackers() {
+    initialiseSourceIdMap(OdZone.getOdZoneIdClass(), Zone::getExternalId);
+    initialiseSourceIdMap(Connectoid.getConnectoidIdClass(), Connectoid::getExternalId);
+  }
+
+  /**
+   * Read network metadata from the top of the network input file
+   *
+   * @param line the current line in the network input file
+   * @throws Exception thrown if the contents of the header cannot be parsed into an integer
+   */
+  private void readMetadataEntry(final String line) throws Exception {
+    if (line.startsWith(TntpHeaderConstants.NUMBER_OF_ZONES_INDICATOR)) {
+      numZones = TntpHeaderConstants.parseFromHeader(line, TntpHeaderConstants.NUMBER_OF_ZONES_INDICATOR);
+    }
+  }
+
+  /** Read meta data in order to now how many zones are to be expected
+   */
+  private void readMetaData() {
+    var networkFile = UrlUtils.asLocalPathOrThrow(
+        settings.getInputSource(), "TNTP zones are read from a local network file only, not from %s").toFile();
+    try (Scanner scanner = new Scanner(networkFile.getCanonicalFile())) {
+      while (scanner.hasNextLine()) {
+        final String line = scanner.nextLine().trim();
+        final boolean atEndOfMetadata = line.equals(TntpHeaderConstants.END_OF_METADATA_INDICATOR);
+        if (atEndOfMetadata) {
+          break;
+        }else {
+          readMetadataEntry(line);
+        }
+      }
+    } catch (final Exception e) {
+      LOGGER.severe(e.getMessage());
+      throw new PlanItRunTimeException("Error when populating physical network in TNTP",e);
+    }
+  }
+
     
   /** Constructor
    * @param zoningSettings to use
@@ -69,92 +157,13 @@ public class TntpZoningReader extends BaseReaderImpl<Zoning> implements ZoningRe
    * @param referenceNetwork to use
    * @param zoningToPopulate to use
    */
-  protected TntpZoningReader(TntpZoningReaderSettings zoningSettings, MacroscopicNetwork referenceNetwork, Zoning zoningToPopulate) {
+  protected TntpZoningReader(
+          TntpZoningReaderSettings zoningSettings, MacroscopicNetwork referenceNetwork, Zoning zoningToPopulate) {
     this.settings = zoningSettings;
     this.referenceNetworkReader = null;
 
     this.referenceNetwork = referenceNetwork;
     this.zoningToPopulate = zoningToPopulate;
-  }
-
-  /** Validate settings and log found issue
-   * 
-   * @return true when ok, false otherwise
-   */
-  private boolean validateSettings() {
-    if(settings.getNetworkFileLocation()==null) {
-      LOGGER.severe("TNTP network file location is not provided, unable to create zoning");
-      return false;
-    }
-    if(referenceNetwork==null || referenceNetwork.getTransportLayers().isEmpty()) {
-      LOGGER.severe("PLANit network is not provided or empty, unable to create zoning");
-      return false;
-    }    
-    if(zoningToPopulate==null) {
-      LOGGER.severe("PLANit zoning instance is not available to populate with TNTP zoning information, unable to create zoning");
-      return false;
-    }
-    if(zoningToPopulate.getCoordinateReferenceSystem() == null){
-      var networkCrs = referenceNetwork.getCoordinateReferenceSystem();
-      if(networkCrs == null){
-        LOGGER.severe("Zoning instance to populate and related network are expected to be initialised with a valid coordinate reference system");
-        return false;
-      }
-      LOGGER.info(String.format("Zoning instance's expected coordinate reference system synced to network coordinate reference system: %s",networkCrs.getName()));
-      zoningToPopulate.setCoordinateReferenceSystem(networkCrs);
-    }
-    return true;
-  }
-
-  /**
-   * initialise the source id trackers and populate them for the network references, 
-   * so we can lay indices on the source id as well for quick lookups
-   * 
-   */
-  private void initialiseParentNetworkSourceIdTrackers() {    
-    initialiseSourceIdMap(Node.class, Node::getExternalId);
-    referenceNetwork.getTransportLayers().forEach( layer -> getSourceIdContainer(Node.class).addAll(layer.getNodes()));    
-    initialiseSourceIdMap(MacroscopicLinkSegment.class, MacroscopicLinkSegment::getExternalId);
-    referenceNetwork.getTransportLayers().forEach( layer -> getSourceIdContainer(MacroscopicLinkSegment.class).addAll(layer.getLinkSegments()));
-  }  
-  
-  /**
-   * initialise the source id trackers for the to be populated zoning entities, so we can lay indices on the XML id as well for quick lookups
-   */
-  private void initialiseSourceIdTrackers() {
-    initialiseSourceIdMap(Zone.class, Zone::getExternalId);
-    initialiseSourceIdMap(Connectoid.class, Connectoid::getExternalId);
-  }   
-  
-  /**
-   * Read network metadata from the top of the network input file
-   *
-   * @param line the current line in the network input file
-   * @throws Exception thrown if the contents of the header cannot be parsed into an integer
-   */
-  private void readMetadataEntry(final String line) throws Exception {
-    if (line.startsWith(TntpHeaderConstants.NUMBER_OF_ZONES_INDICATOR)) {
-      numZones = TntpHeaderConstants.parseFromHeader(line, TntpHeaderConstants.NUMBER_OF_ZONES_INDICATOR);
-    } 
-  }  
-
-  /** Read meta data in order to now how many zones are to be expected
-   */
-  private void readMetaData() {
-    try (Scanner scanner = new Scanner(new File(settings.getNetworkFileLocation()).getCanonicalFile())) {
-      while (scanner.hasNextLine()) {
-        final String line = scanner.nextLine().trim();
-        final boolean atEndOfMetadata = line.equals(TntpHeaderConstants.END_OF_METADATA_INDICATOR);
-        if (atEndOfMetadata) {
-          break;
-        }else {
-          readMetadataEntry(line);
-        }
-      }      
-    } catch (final Exception e) {
-      LOGGER.severe(e.getMessage());
-      throw new PlanItRunTimeException("Error when populating physical network in TNTP",e);
-    }
   }
 
   /**
@@ -175,15 +184,23 @@ public class TntpZoningReader extends BaseReaderImpl<Zoning> implements ZoningRe
     if(referenceNetworkReader != null){
       var readNetwork = referenceNetworkReader.read();
       if( readNetwork == null || !(readNetwork instanceof MacroscopicNetwork)){
-        throw new PlanItRunTimeException("Unable to read network, or network not an instance of MacroscopicNetwork for " +
+        throw new PlanItRunTimeException("Unable to read network, or network not an " +
+                "instance of MacroscopicNetwork for " +
             "use in conjunction with TnTP zoning reader");
       }
       referenceNetwork = (MacroscopicNetwork) readNetwork;
-      zoningToPopulate = new Zoning(referenceNetwork.getIdGroupingToken(), referenceNetwork.getNetworkGroupingTokenId());
-      /*TNTP zoning is always 1:1 to its network, so we may assume that the CRS of the zoning is 1:1 to the network as well */
-      if(zoningToPopulate.getCoordinateReferenceSystem()==null){
-        zoningToPopulate.setCoordinateReferenceSystem(referenceNetwork.getCoordinateReferenceSystem());
+
+      if(zoningToPopulate == null) {
+        zoningToPopulate = new Zoning(referenceNetwork.getIdGroupingToken(), referenceNetwork);
+        /*TNTP zoning is always 1:1 to its network, so we may assume that the CRS of the zoning is 1:1
+         to the network as well */
+        if (zoningToPopulate.getCoordinateReferenceSystem() == null) {
+          zoningToPopulate.setCoordinateReferenceSystem(referenceNetwork.getCoordinateReferenceSystem());
+        }
       }
+    }
+    if(!zoningToPopulate.hasXmlId()){
+      zoningToPopulate.setXmlId(zoningToPopulate.getId());
     }
 
     if(!validateSettings()) {
@@ -193,7 +210,7 @@ public class TntpZoningReader extends BaseReaderImpl<Zoning> implements ZoningRe
     initialiseSourceIdTrackers();
     initialiseParentNetworkSourceIdTrackers();
     
-    /** read meta data to obtain number of zones in network */
+    /* read meta data to obtain number of zones in network */
     readMetaData();
     
     LOGGER.fine(LoggingUtils.getClassNameWithBrackets(this)+"populating zoning");
@@ -204,29 +221,36 @@ public class TntpZoningReader extends BaseReaderImpl<Zoning> implements ZoningRe
       zone.setXmlId(Long.toString(zone.getId()));      
       /* external id */
       zone.setExternalId(String.valueOf(zoneSourceId));
-      registerBySourceId(Zone.class, zone);
+      registerBySourceId(OdZone.getOdZoneIdClass(), zone);
       
       /* CONNECTOID */
       final Node node = getBySourceId(Node.class, zone.getExternalId());      
       
       /*
-       *  connectoid length set to zero as connectors are parsed as physical links in network due to limit flexibility in TNTP format itself,
+       *  connectoid length set to zero as connectors are parsed as physical links in network due to limit
+       * flexibility in TNTP format itself,
        *  Zone/centroid is placed on top of connectoid which in turn is placed on top of the node in the network
        */
       final double connectoidLength = 0.0;
-      Connectoid connectoid = zoningToPopulate.getOdConnectoids().getFactory().registerNew(node, zone, connectoidLength);
+      Connectoid connectoid =
+              zoningToPopulate.getOdConnectoids().getFactory().registerNewWithUndirectedEntry(
+                  zone, node, ZoneConnectoidType.ZONE_ACCESS_EGRESS, connectoidLength);
       zone.getCentroid().setPosition(node.getPosition());
       
       /* XML id */
       connectoid.setXmlId(Long.toString(connectoid.getId()));
       /* external id */
       connectoid.setExternalId(zone.getExternalId());
-      registerBySourceId(Connectoid.class, connectoid);
+      registerBySourceId(Connectoid.getConnectoidIdClass(), connectoid);
     }
     
     return zoningToPopulate;
   }
 
+  /**
+   * {@inheritDoc}
+   */
+  @Override
   public MacroscopicNetwork getReferenceNetwork(){
     return referenceNetwork;
   }

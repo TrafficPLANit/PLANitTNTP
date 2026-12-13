@@ -4,3 +4,5 @@
 /.classpath
 /.idea
 /docs
+/src/test/resources/testcases/
+
