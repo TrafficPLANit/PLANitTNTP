@@ -39,6 +39,10 @@ public class TntpSettingsFilesTest {
   /** the folder of the settings files of each reader, absolute so a relative input source in them resolves to one */
   private static final Path SETTINGS_DIR = Path.of("src", "test", "resources", "settings").toAbsolutePath();
 
+  /** the folder of the readers' full defaults files shipped in the jar */
+  private static final Path DEFAULTS_DIR =
+      Path.of("src", "main", "resources", "settings", "defaults", "converter", "reader").toAbsolutePath();
+
   /** the header of TNTP reader settings */
   private static final String READER_HEADER = "planitTntpReaderSettings: 1\n";
 
@@ -56,13 +60,13 @@ public class TntpSettingsFilesTest {
   }
 
   /**
-   * The file of the global defaults of a reader
+   * The full defaults file of a reader, shipped in the jar: every key at its global default
    *
    * @param prefix of the reader's files
    * @return the file
    */
-  private static Path globalDefaultsFile(String prefix) {
-    return SETTINGS_DIR.resolve(prefix + "_global_defaults.yaml");
+  private static Path defaultsFile(String prefix) {
+    return DEFAULTS_DIR.resolve(prefix + "_defaults.yaml");
   }
 
   /**
@@ -137,18 +141,18 @@ public class TntpSettingsFilesTest {
         tempDir);
   }
 
-  /** For each reader, the settings at their defaults write the file of the global defaults */
+  /** For each reader, the settings at their defaults write their full defaults file, and so do settings made from it */
   @Test
   public void fileWrittenBySettingsAtTheirDefaults() throws IOException {
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
         TntpNetworkReaderSettings::createFromYaml, new TntpNetworkReaderSettings(),
-        globalDefaultsFile("tntp_network_reader"), tempDir);
+        defaultsFile("tntp_network_reader"), tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
         TntpZoningReaderSettings::createFromYaml, new TntpZoningReaderSettings(),
-        globalDefaultsFile("tntp_zoning_reader"), tempDir);
+        defaultsFile("tntp_zoning_reader"), tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
         TntpDemandsReaderSettings::createFromYaml, new TntpDemandsReaderSettings(),
-        globalDefaultsFile("tntp_demands_reader"), tempDir);
+        defaultsFile("tntp_demands_reader"), tempDir);
   }
 
   /**
