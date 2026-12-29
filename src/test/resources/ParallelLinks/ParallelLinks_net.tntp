@@ -1,0 +1,12 @@
+<NUMBER OF ZONES> 3
+<NUMBER OF NODES> 3
+<FIRST THRU NODE> 1
+<NUMBER OF LINKS> 4
+<END OF METADATA>
+
+
+~ init_node term_node capacity  length  free_flow_time  b power speed toll  link_type ;
+  1 2 1000 6 6 0.15  4 0 0 1 ;
+  1 2 1000 6 6 0.15  4 0 0 1 ;
+  2 1 1000 6 6 0.15  4 0 0 1 ;
+  2 3 1000 4 4 0.15  4 0 0 1 ;

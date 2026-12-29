@@ -540,4 +540,27 @@ public class TntpConversionTests {
     assertEquals(60 * totalPerHour, totalCapacityPcuH((MacroscopicNetwork) perMinute.read()), 1e-6 * totalPerHour);
   }
 
+
+  /**
+   * Two links in the same direction between the same nodes, with the same length, are two links in that direction:
+   * the second is not taken as the opposite direction of the first
+   */
+  @Test
+  public void testTntpParallelLinksInSameDirection() {
+    final Path networkFile = Path.of(RESOURCE_PATH.toString(), "ParallelLinks", "ParallelLinks_net.tntp");
+    final Path nodeFile = Path.of(RESOURCE_PATH.toString(), "ParallelLinks", "ParallelLinks_node.tntp");
+    var network = (MacroscopicNetwork) createSiouxFallsTntpNetworkReader(
+        networkFile, nodeFile, DEFAULT_MAXIMUM_SPEED_MPH, IdGenerator.createIdGroupingToken("testTntpParallelLinksInSameDirection")).read();
+    var layer = network.getTransportLayers().getFirst();
+
+    Assertions.assertEquals(4, layer.getLinkSegments().size());
+    Assertions.assertEquals(3, layer.getLinks().size());
+    Assertions.assertEquals(2, layer.getLinkSegments().stream().filter(
+        ls -> ls.getUpstreamNode().getExternalId().equals("1") && ls.getDownstreamNode().getExternalId().equals("2"))
+        .count());
+    Assertions.assertEquals(1, layer.getLinkSegments().stream().filter(
+        ls -> ls.getUpstreamNode().getExternalId().equals("2") && ls.getDownstreamNode().getExternalId().equals("1"))
+        .count());
+  }
+
 }

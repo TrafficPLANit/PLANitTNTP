@@ -456,6 +456,11 @@ public class TntpNetworkReader extends BaseReaderImpl<LayeredNetwork<?,?>> imple
     /* LINK */
     MacroscopicLink link = null;
     var oppositeDirectionSegment = (MacroscopicLinkSegment) downstreamNode.getEdgeSegment(upstreamNode);
+    if(oppositeDirectionSegment != null && !oppositeDirectionSegment.getUpstreamVertex().equals(downstreamNode)) {
+      /* the lookup also finds a link segment in the same direction, from upstream to downstream node, which is a
+       * parallel link rather than the opposite direction */
+      oppositeDirectionSegment = null;
+    }
     boolean directionAb = true;
     if(oppositeDirectionSegment != null) {
       /* link already exists */

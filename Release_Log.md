@@ -13,6 +13,7 @@ PLANitTNTP releases.  PLANit reader for TNTP input files.  First released as par
 **Bug fixes**
 #27 fixed an issue where capacity was not interpreted as lane based even if a lanes column is present
 #28 fixed an issue where PLANit link types where not inferred if link type column was absent
+#35 fixed an issue where two links in the same direction between the same nodes were read as one link in both directions
 
 ## 0.4.0
 
